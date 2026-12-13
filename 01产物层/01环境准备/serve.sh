@@ -8,4 +8,4 @@ exec "$python_bin" -m sglang.launch_server \
     --model-path "$model_dir" --served-model-name "${MODEL_ID:-Qwen/Qwen2.5-Coder-7B-Instruct}" \
     --host 127.0.0.1 --port "${PORT:-30901}" --dtype bfloat16 \
     --context-length 16384 --max-total-tokens 16384 --max-running-requests 1 --mem-fraction-static 0.75 \
-    --attention-backend triton --sampling-backend pytorch --disable-cuda-graph
+    --tool-call-parser qwen25 --attention-backend triton --sampling-backend pytorch --disable-cuda-graph
