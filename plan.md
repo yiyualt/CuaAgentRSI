@@ -1,6 +1,6 @@
 # TinyRSIAgent V0 技术方案
 
-**状态**　待审阅 · 2026-12-15　　[需求规格](spec.md) · [实施任务](task.md)
+**状态**　已实现 · 2026-12-15 · [验收记录](acceptance.md)　　[需求规格](spec.md) · [实施任务](task.md)
 
 ## 关键决策
 
@@ -15,7 +15,7 @@
 
 ## 目录与职责
 
-以下为拟议结构。审阅阶段只提交根目录的三份 Markdown 文件。
+以下为 V0 的主要目录和审阅文件。运行与验证步骤见 [README](README.md)。
 
 ```text
 TinyRSIAgent/

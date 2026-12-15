@@ -1,0 +1,38 @@
+{
+  "name": "tinyrsiagent",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.19.0"
+  },
+  "workspaces": [
+    "agent",
+    "server",
+    "shared",
+    "web"
+  ],
+  "scripts": {
+    "dev": "concurrently -k \"tsx watch server/main.ts --dev\" \"vite web\"",
+    "typecheck": "tsc --noEmit",
+    "build": "tsc -p tsconfig.build.json && vite build web",
+    "start": "node dist/server/main.js",
+    "test": "tsx --test tests/*.test.ts",
+    "test:browser": "playwright test --config tests/playwright.config.ts",
+    "verify": "npm run typecheck && npm run build && npm test && npm run test:browser"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.61.1",
+    "@types/node": "22.19.19",
+    "@types/react": "19.2.14",
+    "@types/react-dom": "19.2.3",
+    "concurrently": "9.2.5",
+    "tsx": "4.23.16",
+    "typescript": "5.9.3",
+    "vite": "7.3.8"
+  },
+  "overrides": {
+    "cross-spawn": "7.1.2",
+    "minimatch": "11.0.13"
+  }
+}

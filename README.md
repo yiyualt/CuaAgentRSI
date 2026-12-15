@@ -1,0 +1,112 @@
+# TinyRSIAgent
+
+TinyRSIAgent 在浏览器中运行一次完整的 Pi Agent 对话。用户选择模型，向项目提问，查看 Pi 读取了哪些文件，必要时停止生成。服务重启后，可以从历史会话继续提问。
+
+V0 通过 [Pi Coding Agent SDK 1.6.0](https://github.com/earendil-works/pi/blob/v1.6.0/packages/coding-agent/docs/sdk.md) 直接运行 Pi。无需 Pi CLI、TUI 或 TinyRSI 服务。后续版本计划通过本地 SDK 或远程接口调用 TinyRSI 提供的自进化能力。
+
+## 快速开始
+
+准备 Node.js 22.19 或更新版本、npm 和一个支持流式响应及工具调用的 OpenAI Chat Completions 兼容服务。模型服务由用户提供。
+
+```sh
+git clone https://github.com/yiyualt/TinyRSIAgent.git
+cd TinyRSIAgent
+npm ci
+npm run build
+cp models.example.json models.local.json
+```
+
+编辑 `models.local.json`。把 `baseUrl` 改为模型服务的 API 根地址，通常以 `/v1` 结尾。把 `model` 改为服务实际提供的模型 ID。可用 `curl http://127.0.0.1:30000/v1/models` 查看示例端口上的 SGLang 模型列表。
+
+```sh
+TINYRSI_MODELS="$PWD/models.local.json" WORKSPACE="$PWD" npm start
+```
+
+打开 [本机网页](http://127.0.0.1:4317)。选择「阅读 README」，点击发送。展开「读取文件」查看结果摘要，展开「执行记录」核对模型、工具权限与耗时。
+
+- `WORKSPACE` 指定允许 Pi 读取的目录，默认是启动服务的目录。建议先使用只含示例文件的目录。
+- `TINYRSI_MODELS` 指定配置文件路径。省略时仍可启动网页和阅读历史，发送功能会停用。修改配置后重启本机服务。
+- `PORT` 默认为 `4317`。服务只监听 `127.0.0.1`。同一组工作目录和数据目录只能启动一个实例。
+- 在终端按 `Ctrl+C` 停止服务。运行中的任务会标记为中断。网页里的「停止」只影响当前执行。
+
+## 模型设置
+
+[配置样例](models.example.json) 使用本机 SGLang。也可以在数组中添加其他端点。第一项可用模型为新会话的默认选择。
+
+```json
+[
+  {
+    "id": "local",
+    "name": "本机模型",
+    "model": "Qwen/Qwen3-1.7B",
+    "baseUrl": "http://127.0.0.1:30000/v1"
+  },
+  {
+    "id": "remote",
+    "name": "远程模型",
+    "model": "your-model-id",
+    "baseUrl": "https://your-provider.example/v1",
+    "apiKeyEnv": "MY_MODEL_API_KEY"
+  }
+]
+```
+
+`id` 是唯一别名，`name` 显示在网页上。`apiKeyEnv` 只写环境变量名，在启动服务的终端中设置该变量。未设置的模型会被停用。不要把密钥写进配置文件或网页。无认证的本机服务可以省略该字段。远程服务需要 HTTPS。
+
+按实际模型调整 `contextWindow` 与 `maxTokens`，默认值分别为 32768 和 4096。输出上限应小于上下文窗口。当前不自动压缩上下文，长会话超出模型上限时请新建会话。切换模型会保留已有对话，包括已读文件的内容。更换模型服务前请确认这些数据可以发送给新服务。
+
+## 在 Apple Silicon 上复现本地验收
+
+已在本机通过 MLX-LM 验证 [Qwen3-1.7B-4bit](https://huggingface.co/mlx-community/Qwen3-1.7B-4bit)。若已有其他模型服务，可跳过本节。以下命令依赖 `uv`，首次启动会下载模型和 Python 依赖。
+
+```sh
+uv run --no-project --python 3.12 --with mlx-lm==0.32.2 mlx_lm.server \
+  --host 127.0.0.1 --port 18765 --model mlx-community/Qwen3-1.7B-4bit \
+  --chat-template-args '{"enable_thinking":false}' \
+  --allowed-origins http://127.0.0.1:18765
+```
+
+在另一个终端中按快速开始步骤启动应用，将 `models.local.json` 写成以下内容。`default_model` 是 MLX-LM 启动时所选模型的别名。
+
+```json
+[
+  {
+    "id": "qwen",
+    "name": "Qwen3 1.7B",
+    "model": "default_model",
+    "baseUrl": "http://127.0.0.1:18765/v1",
+    "maxTokens": 1024
+  }
+]
+```
+
+## 权限和数据
+
+- 本机单用户使用，没有账号隔离。请勿将端口转发到公网或共享给其他用户。
+- 只启用 `list_workspace` 与 `read_text`。目录最多显示 100 项，单个 UTF-8 文件最多读取 32 KiB。拒绝越界、隐藏路径、符号链接、多重硬链接文件和部分常见敏感配置文件。没有 Shell、写入、编辑或自动加载项目扩展的能力。
+- 文件名过滤无法识别所有敏感内容。不要把私密资料或不可信进程可以任意改写的目录作为工作目录。模型服务会收到对话与工具结果，网页展示的工具摘要可能短于发送给模型的原文。
+- `TINYRSI_DATA` 默认为 `~/.tinyrsiagent`，必须位于仓库和工作目录之外。每个工作目录按真实路径的 SHA-256 前 24 位分区。`sessions/` 保存 Pi 的模型上下文，`runs/` 保存用户可见事件，内容可能包含源代码。需要清理时先停止服务，备份并删除对应分区。
+- 刷新或断开网页不会停止运行。重新连接时补发缺少的事件。服务退出后，未完成的执行会标为中断，不会自动重复推理。历史记录在启动时载入内存，适合本机小规模使用。
+
+## 开发与验证
+
+```text
+TinyRSIAgent/
+├── web/       React 对话界面
+├── server/    Fastify 接口、事件流、执行记录与恢复
+├── agent/     Pi SDK 集成和只读工具
+├── shared/    请求、响应、事件的类型与校验
+└── tests/     本地模型测试服务、集成与浏览器测试
+```
+
+运行 `npm run dev` 同时启动 API 和 [Vite 开发页面](http://127.0.0.1:5173)。开发模式同样读取前述环境变量。不要与同一工作目录的生产实例同时运行。
+
+```sh
+npx playwright install chromium
+npm run verify
+npm audit
+```
+
+`npm run verify` 依次执行类型检查、生产构建、Node 测试和 Playwright 浏览器测试。自动测试使用真实 Pi SDK 与可控的本机测试服务，独立于个人模型配置。真实模型验收结果见 [V0 验收记录](acceptance.md)。
+
+设计文件依次为 [需求规格](spec.md)、[技术方案](plan.md) 和 [实施任务](task.md)。

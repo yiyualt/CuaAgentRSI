@@ -1,0 +1,5 @@
+{
+  "extends": "./tsconfig.json",
+  "include": ["agent", "server", "shared"],
+  "exclude": ["**/*.test.ts"]
+}

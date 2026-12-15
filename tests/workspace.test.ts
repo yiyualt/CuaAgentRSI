@@ -1,0 +1,66 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync, linkSync, symlinkSync, realpathSync } from "node:fs";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { accessWorkspace } from "../agent/tools.js";
+import { configuration } from "../server/config.js";
+
+test("AC4, AC10 · block aliases, traversal, sensitive files, links and non-text", (t) => {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), "TinyRSIAgent-tools-")));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const root = join(dir, "project");
+  mkdirSync(root);
+  writeFileSync(join(dir, "outside.md"), "not for the model");
+  writeFileSync(join(root, "file.md"), "甲".repeat(12000));
+  for (const name of [".env", "key.pem", "settings.local.json"]) writeFileSync(join(root, name), "hidden");
+  writeFileSync(join(root, "img"), Buffer.of(0, 25));
+  linkSync(join(dir, "outside.md"), join(root, "hardlink"));
+  symlinkSync(dir, join(root, "outside"));
+  const list = accessWorkspace(root, ".", true);
+  assert.match(list, /file\.md/);
+  assert.doesNotMatch(list, /outside|key\.pem|\.env|settings/);
+  const text = accessWorkspace(root, "./file.md", false);
+  assert.match(text, /32 KiB/);
+  assert.doesNotMatch(text, /�/);
+  for (const path of [
+    "..",
+    "../outside.md",
+    "outside/outside.md",
+    ".env",
+    "img",
+    "/etc/hosts",
+    "settings.local.json",
+    "key.pem",
+    "hardlink",
+    "missing",
+    "a\\..\\b",
+    "foo\0",
+  ]) {
+    assert.throws(() => accessWorkspace(root, path, false), /只允许|无法|仅支持/);
+  }
+  assert.throws(() => accessWorkspace(root, "outside", true));
+  assert.throws(() => configuration(root, join(root, "data")));
+});
+
+test("AC1, AC2 · reject bad model configuration and never expose provider credentials", (t) => {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), "TinyRSIAgent-models-")));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const work = join(dir, "workspace");
+  mkdirSync(work);
+  const file = join(dir, "models.json");
+  const m = { id: "local", name: "Local", model: "demo", baseUrl: "http://127.0.0.1:30000/v1" };
+  for (const models of [
+    [m, m],
+    [{ ...m, apiKeyEnv: "TINY_MISSING_VAR" }],
+    [{ ...m, apiKey: "secret" }],
+    [{ ...m, baseUrl: "http://example.com/v1" }],
+    [{ ...m, baseUrl: "https://user:token@example.com/v1" }],
+  ]) {
+    writeFileSync(file, JSON.stringify(models));
+    const config = configuration(work, join(dir, "data"), file);
+    assert.equal(config.models.size, 0);
+    assert.ok(config.catalog.notice);
+    assert.doesNotMatch(JSON.stringify(config.catalog), /secret|token|TINY_MISSING_VAR/);
+  }
+});
