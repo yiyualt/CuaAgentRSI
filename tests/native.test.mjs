@@ -18,8 +18,8 @@ import { createServer } from "node:http";
 import { once } from "node:events";
 import { setTimeout as delay } from "node:timers/promises";
 import { join } from "node:path";
-import { execute } from "../agent/01Dsh/execute.mjs";
-import { names } from "../agent/01Dsh/bridge.mjs";
+import { execute } from "../agent/dsh/execute.mjs";
+import { names } from "../agent/dsh/bridge.mjs";
 
 const read = ["read", { file_path: "README.md" }],
   edit = ["edit", { file_path: "README.md", old_string: "bad", new_string: "good" }];
@@ -28,7 +28,7 @@ const bash = (command) => ["bash", { command, description: "test" }];
 const mac = process.platform === "darwin";
 const secret = "private-sample-" + randomUUID();
 async function sample(t) {
-  const data = realpathSync(mkdtempSync(join(tmpdir(), "01Native-")));
+  const data = realpathSync(mkdtempSync(join(tmpdir(), "CuaAgentRSI-native-")));
   const root = join(data, "project");
   mkdirSync(root);
   const file = join(root, "README.md");
@@ -321,7 +321,7 @@ test(
         "--input-type=module",
         "--eval",
         `
-    import {execute} from "${new URL("../agent/01Dsh/execute.mjs", import.meta.url)}";
+    import {execute} from "${new URL("../agent/dsh/execute.mjs", import.meta.url)}";
     await execute({...JSON.parse(process.argv[1]),signal:AbortSignal.timeout(15000),
       emit:e=>process.send(e),observe:e=>process.send(e),approve:async()=>"allow-once"});
   `,

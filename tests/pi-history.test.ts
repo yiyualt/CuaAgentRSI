@@ -32,9 +32,9 @@ const sample = [
 );
 
 test("FE-016 AC9/10 · preserve V0 bytes, close interrupted history exactly once", (t) => {
-  const dir = mkdtempSync(join(tmpdir(), "01Legacy-"));
+  const dir = mkdtempSync(join(tmpdir(), "CuaAgentRSI-pi-history-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const file = join(dir, "v0.jsonl");
+  const file = join(dir, "pi-history.jsonl");
   const hash = () => createHash("sha256").update(readFileSync(file)).digest("hex");
   writeFileSync(file, sample.join(""));
   const before = hash();

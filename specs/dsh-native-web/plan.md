@@ -2,7 +2,7 @@
 
 **待评审**　2026-12-17　基线 `8419ea9`
 
-[需求规格](spec.md) · [实施任务](tasks.md) · [现有服务](../README.md)
+[需求规格](spec.md) · [实施任务](tasks.md) · [现有服务](../../README.md)
 
 ## 建议方案
 
@@ -20,14 +20,14 @@ flowchart LR
 
 ## 已核实的依据
 
-[项目依赖](../agent/package.json)锁定 `@deepseek-ai/dsh@0.3.0-rc.3`。本轮用 Node 24.22.3、空白临时 HOME 和独立 DSH_HOME 检查了随包前端、`--version`、`--profile web --help`，并对比 `web` 与 `sdk` 的 `--dump-default-config`。以下结论只涉及发行包与配置，尚未在原生网页运行任务。
+[项目依赖](../../agent/package.json)锁定 `@deepseek-ai/dsh@0.3.0-rc.3`。本轮用 Node 24.22.3、空白临时 HOME 和独立 DSH_HOME 检查了随包前端、`--version`、`--profile web --help`，并对比 `web` 与 `sdk` 的 `--dump-default-config`。以下结论只涉及发行包与配置，尚未在原生网页运行任务。
 
 | 已核实 | 对设计的影响 |
 | --- | --- |
 | [CLI](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.3.0-rc.3/apps/cli/README.zh.md) 支持 profile 和配置覆盖层。[Web 包](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.3.0-rc.3/packages/bundle/web-app/README.zh.md) 提供前端资源、监听和登录入口。默认地址为 `127.0.0.1:3080`。 | 使用项目内 CLI，显式指定地址和端口。无需复制上游代码、构建第二套页面、嵌入 iframe 或修改安装包。 |
 | [原生会话控制器](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.3.0-rc.3/packages/api/session-controller/README.zh.md) 提供提交、取消、历史和跟随更新。请求被接受只表示入队。 | 沿用原生请求标识、会话顺序和结束原因。断线恢复、停止和副作用仍需实测。 |
-| Web 默认装配工作区文件、终端、设置、多个 Agent 预设和浏览器审批。SDK 默认关闭预设注册表。[现有策略](../agent/01Dsh/guard.mjs)依赖外部控制通道。 | 不能把 SDK 配置直接套用到 Web。既要限制 Agent 工具，也要检查原生网页可直接发起的操作。 |
-| 两个 profile 都声明 JSONL 会话存储。[旧执行器](../agent/01Dsh/execute.mjs)按会话设置独立主目录、工作副本和身份绑定。[旧服务](../server/runs.ts)按执行记录构建列表。 | 文件格式相近不足以证明能直接续聊。旧 Pi 与旧 DSH 由原程序读取，不将文件拼入新的原生会话目录。 |
+| Web 默认装配工作区文件、终端、设置、多个 Agent 预设和浏览器审批。SDK 默认关闭预设注册表。[现有策略](../../agent/dsh/guard.mjs)依赖外部控制通道。 | 不能把 SDK 配置直接套用到 Web。既要限制 Agent 工具，也要检查原生网页可直接发起的操作。 |
+| 两个 profile 都声明 JSONL 会话存储。[旧执行器](../../agent/dsh/execute.mjs)按会话设置独立主目录、工作副本和身份绑定。[旧服务](../../server/runs.ts)按执行记录构建列表。 | 文件格式相近不足以证明能直接续聊。旧 Pi 与旧 DSH 由原程序读取，不将文件拼入新的原生会话目录。 |
 
 ## 先做隔离验证
 
@@ -50,7 +50,7 @@ node "$DSH_CLI" --profile web --patch "$PATCH" \
 
 ### 启动与身份
 
-- 从 [server/main.ts](../server/main.ts) 提取工作区单实例检查。启动器先读取 [server/config.ts](../server/config.ts) 的工作区、数据分区和模型目录，取得分区锁，再启动一个 DSH Web 子进程。验证版本、资源、配置及策略插件已生效后才开放使用。端口冲突、策略缺失或版本不符时停止，不改绑其他地址。
+- 从 [server/main.ts](../../server/main.ts) 提取工作区单实例检查。启动器先读取 [server/config.ts](../../server/config.ts) 的工作区、数据分区和模型目录，取得分区锁，再启动一个 DSH Web 子进程。验证版本、资源、配置及策略插件已生效后才开放使用。端口冲突、策略缺失或版本不符时停止，不改绑其他地址。
 - 使用独立的 `HOME` 和 `DSH_HOME`，仅传递必要环境。首次启动与后续恢复均检查合成配置、插件和预设。启动目录只指向受限工作区，禁用自动加载个人配置、任意插件及未批准的额外能力。
 - 沿用 DSH 的启动令牌、登录跳转、Cookie 和来源检查。启动器单独接收原生登录链接，交互启动时交给本机浏览器，后台启动时写入仅当前用户可读的临时文件，退出即清理。链接不得写入普通日志或传给工具。模型密钥始终留在服务端。
 - 停止时拒绝新任务，撤销待批请求，等待退出并回收子进程再释放锁。启动器异常退出后先检查残留进程和目录占用，避免两个实例同时写入。
@@ -59,9 +59,9 @@ node "$DSH_CLI" --profile web --patch "$PATCH" \
 
 | 部分 | 处理方式 | 必须验证 |
 | --- | --- | --- |
-| 选模与请求 | 将已有模型别名映射为原生模型目录。沿用 [模型转发逻辑](../agent/01Dsh/bridge.mjs) 的 Chat Completions 兼容设置。按会话和执行绑定已选路由，用受限本机转发隔离上游密钥。 | 不复用旧模块的单执行全局状态。相同模型 ID 的不同端点可区分。上限、超时、思考参数、HTTPS 默认和单一 HTTP 来源例外生效。远程提示放在选模处。禁用未配置的内置回退和后台模型调用。 |
-| 文件与目录 | 沿用 [过滤副本与写回复核](../agent/01Dsh/workspace.mjs)。固定一个可见项目，为并发会话隔离工作副本，每轮刷新。限制工作区浏览、文件预览和上传等独立入口。 | Agent 工具和文件浏览均不得访问未过滤的项目根、密钥或会话数据目录。验证实际工作目录、目录边界、受限样本、两个会话编辑同一文件时的冲突。 |
-| 工具与审批 | 在生效的 Agent 预设上只注册 `glob / grep / read / write / edit / bash`。通过 `tools/pre-execute` 触发原生审批，在执行和写入前复核。保留 [命令沙箱](../agent/01Dsh/sandbox.mjs) 和 [五分钟时限](../server/approvals.ts)。 | 用会话、轮次、调用标识、参数摘要和文件原状态绑定一次批准。缺少对应关系、预览不全、已过期或目标变化时拒绝。命令仅限已有 macOS 前台白名单。关闭额外终端、任务、插件管理、远程控制和持久授权。 |
+| 选模与请求 | 将已有模型别名映射为原生模型目录。沿用 [模型转发逻辑](../../agent/dsh/bridge.mjs) 的 Chat Completions 兼容设置。按会话和执行绑定已选路由，用受限本机转发隔离上游密钥。 | 不复用旧模块的单执行全局状态。相同模型 ID 的不同端点可区分。上限、超时、思考参数、HTTPS 默认和单一 HTTP 来源例外生效。远程提示放在选模处。禁用未配置的内置回退和后台模型调用。 |
+| 文件与目录 | 沿用 [过滤副本与写回复核](../../agent/dsh/workspace.mjs)。固定一个可见项目，为并发会话隔离工作副本，每轮刷新。限制工作区浏览、文件预览和上传等独立入口。 | Agent 工具和文件浏览均不得访问未过滤的项目根、密钥或会话数据目录。验证实际工作目录、目录边界、受限样本、两个会话编辑同一文件时的冲突。 |
+| 工具与审批 | 在生效的 Agent 预设上只注册 `glob / grep / read / write / edit / bash`。通过 `tools/pre-execute` 触发原生审批，在执行和写入前复核。保留 [命令沙箱](../../agent/dsh/sandbox.mjs) 和 [五分钟时限](../../server/approvals.ts)。 | 用会话、轮次、调用标识、参数摘要和文件原状态绑定一次批准。缺少对应关系、预览不全、已过期或目标变化时拒绝。命令仅限已有 macOS 前台白名单。关闭额外终端、任务、插件管理、远程控制和持久授权。 |
 
 原有 SDK 的 `approval/request` 回调和 `CUA_CONTROL` 依赖每轮独立进程。新实现只提取可复用的校验逻辑。浏览器决定经 DSH 原生审批返回，服务端在 `tools/execute` 核对本次许可，在 `fs/write-intent` 或 `fs/edit-intent` 复核文件身份，最后只写回与预览一致的结果。验证范围包括实际加载的插件、可调用的 Web 方法和模型收到的工具声明。
 
@@ -86,12 +86,12 @@ node "$DSH_CLI" --profile web --patch "$PATCH" \
 ├── sessions/          旧 Pi 上下文
 ├── dsh/               FE-016 各会话的独立主目录
 ├── runs/              旧程序的可见执行记录
-└── 01DshWeb/          新原生服务独占的配置、会话与执行状态
+└── dsh-web/           新原生服务独占的配置、会话与执行状态
 ```
 
 | 模式 | 启动与用途 | 可读写范围 |
 | --- | --- | --- |
-| 原生 Web | 候选期显式选用 `CUA_AGENT_RSI_WEB=native`，正式批准后作为 `npm start` 默认值 | 只管理 `01DshWeb/` 中的新会话。正常使用和构建不依赖旧网页。 |
+| 原生 Web | 候选期显式选用 `CUA_AGENT_RSI_WEB=native`，正式批准后作为 `npm start` 默认值 | 只管理 `dsh-web/` 中的新会话。正常使用和构建不依赖旧网页。 |
 | 兼容与回退 | 显式使用 `CUA_AGENT_RSI_WEB=legacy` 启动保留的 FE-016 程序 | 读取 `sessions/`、`dsh/`、`runs/`，按原绑定续聊。保留原版网页构建与回退命令，不再为其开发新聊天功能。 |
 
 候选期维持现有默认行为。切换模式时先结束任务、关闭旧标签页、正常停止当前服务，确认端口及锁释放后再启动目标模式，重新打开地址。两种模式共用分区锁，禁止自动双开或重启 4318。原有显式 `CUA_AGENT_RSI_DEFAULT_RUNTIME=pi` 继续选择兼容模式，与显式 `native` 冲突时报错。切回旧网页与切换默认 Agent 是两个独立操作。

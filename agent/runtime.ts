@@ -2,7 +2,7 @@ import { createRequire } from "node:module";
 import type { AgentUpdate, RuntimeId } from "../shared/protocol.js";
 import type { Approvals } from "../server/approvals.js";
 import { piVersion, toolNames } from "./pi.js";
-import { names } from "./01Dsh/bridge.mjs";
+import { names } from "./dsh/bridge.mjs";
 export interface Endpoint {
   id: string;
   model: string;
@@ -53,7 +53,7 @@ export function runtime(id: RuntimeId) {
 }
 export function dshExecutor(root: string, data: string): Execute {
   return async (input) => {
-    const { execute } = await import("./01Dsh/execute.mjs");
+    const { execute } = await import("./dsh/execute.mjs");
     await execute({ ...input, root, data, observe: undefined });
   };
 }

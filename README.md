@@ -112,6 +112,7 @@ uv run --no-project --python 3.12 --with mlx-lm==0.32.2 mlx_lm.server \
 
 ```text
 CuaAgentRSI/
+├── specs/     按特性归档的需求、方案、任务与验收记录
 ├── web/       React 对话界面
 ├── server/    Fastify 接口、事件流、执行记录与恢复
 ├── agent/     Pi、DSH 执行器及工具策略
@@ -127,12 +128,14 @@ npm run verify
 npm audit
 ```
 
-`npm run verify` 依次执行类型检查、生产构建、Node 测试和 Playwright 浏览器测试。自动测试使用真实 Pi 和 DSH SDK 与可控的本机测试服务，独立于个人模型配置。真实模型验收结果见 [V0 验收记录](acceptance.md) 和 [FE-016 验收记录](016-production-agent/acceptance.md)。
+`npm run verify` 依次执行类型检查、生产构建、Node 测试和 Playwright 浏览器测试。自动测试使用真实 Pi 和 DSH SDK 与可控的本机测试服务，独立于个人模型配置。真实模型验收结果见 [V0 验收记录](specs/pi-agent-web/acceptance.md) 和 [FE-016 验收记录](specs/production-agent/acceptance.md)。
 
 ## 设计与评审
 
+每项特性的文档放在 [specs/](specs/) 下的独立目录。文件和目录用描述性名称，版本号和特性编号只写在文档内容中。
+
 | 范围 | 状态 | 需求规格 | 技术方案 | 实施任务 |
 | --- | --- | --- | --- | --- |
-| V0 · Pi Agent 与 Web 服务 | 已实现 | [spec.md](spec.md) | [plan.md](plan.md) | [task.md](task.md) |
-| FE-016 · 生产级 Agent 与原生工具 | 已验收，新会话默认 DSH | [spec.md](016-production-agent/spec.md) | [plan.md](016-production-agent/plan.md) | [tasks.md](016-production-agent/tasks.md) |
-| FE-017 · 复用 DSH 原生 Web 服务与界面 | 待评审 | [spec.md](017-dsh-native-web/spec.md) | [plan.md](017-dsh-native-web/plan.md) | [tasks.md](017-dsh-native-web/tasks.md) |
+| V0 · Pi Agent 与 Web 服务 | 已实现 | [spec.md](specs/pi-agent-web/spec.md) | [plan.md](specs/pi-agent-web/plan.md) | [tasks.md](specs/pi-agent-web/tasks.md) |
+| FE-016 · 生产级 Agent 与原生工具 | 已验收，新会话默认 DSH | [spec.md](specs/production-agent/spec.md) | [plan.md](specs/production-agent/plan.md) | [tasks.md](specs/production-agent/tasks.md) |
+| FE-017 · 复用 DSH 原生 Web 服务与界面 | 待评审 | [spec.md](specs/dsh-native-web/spec.md) | [plan.md](specs/dsh-native-web/plan.md) | [tasks.md](specs/dsh-native-web/tasks.md) |

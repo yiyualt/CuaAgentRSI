@@ -1,6 +1,6 @@
 # CuaAgentRSI V0 需求规格
 
-**状态**　已实现 · 2026-12-15 · [验收记录](acceptance.md)　　[技术方案](plan.md) · [实施任务](task.md)
+**状态**　已实现 · 2026-12-15 · [验收记录](acceptance.md)　　[技术方案](plan.md) · [实施任务](tasks.md)
 
 ## 目标
 

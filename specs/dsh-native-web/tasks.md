@@ -2,7 +2,7 @@
 
 **待评审，尚未实施**　2026-12-17
 
-[需求规格与验收条件](spec.md) · [技术方案](plan.md) · [FE-016 验收基线](../016-production-agent/acceptance.md)
+[需求规格与验收条件](spec.md) · [技术方案](plan.md) · [FE-016 验收基线](../production-agent/acceptance.md)
 
 本轮只提交三份评审稿。下列任务从方案通过后开始。所有试验使用独立数据分区、合成会话和临时端口，保留正式服务及个人数据原状。
 
@@ -35,7 +35,7 @@
 ## 第三阶段　验收与发布
 
 - [ ] **T10　自动化回归**（依赖 T09，AC1–AC10）
-  将原生 Web 集成与浏览器测试纳入 `npm run verify`。保留 [V0](../tests/v0.test.ts)、[双运行时](../tests/runtime.test.ts)、[工具隔离](../tests/native.test.mjs)和[旧网页审批](../tests/dsh.spec.ts)回归。干净检出运行 `npm ci`、安装 Chromium、执行验证。正常测试不读取个人配置，不依赖真实网关。
+  将原生 Web 集成与浏览器测试纳入 `npm run verify`。保留 [V0](../../tests/pi-history.test.ts)、[双运行时](../../tests/runtime.test.ts)、[工具隔离](../../tests/native.test.mjs)和[旧网页审批](../../tests/dsh.spec.ts)回归。干净检出运行 `npm ci`、安装 Chromium、执行验证。正常测试不读取个人配置，不依赖真实网关。
 - [ ] **T11　真实模型与发布评审**（依赖 T10，AC1–AC10）
   在隔离环境先用支持工具调用的本地模型，再用已配置的远程模型完成下表。仅使用合成项目。测试后恢复本地模型原启停状态。更新启动、兼容及回退说明，在本目录的 `acceptance.md` 记录版本、两组结果、差异与未测项，提交用户验收。
 - [ ] **T12　正式切换与复核**（依赖 T11 全部通过且用户批准切换，AC1、AC9、AC10）
