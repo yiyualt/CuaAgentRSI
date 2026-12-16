@@ -40,7 +40,7 @@ export function configuration(
   dataRoot: string,
   modelFile?: string,
   httpOrigin?: string,
-  defaultRuntime: RuntimeId = "pi",
+  defaultRuntime: RuntimeId = "dsh",
 ) {
   const root = realpathSync(workspace);
   if (!statSync(root).isDirectory()) throw new Error("工作目录无效");
@@ -116,5 +116,5 @@ export const fromEnv = (env: NodeJS.ProcessEnv = process.env) =>
     env.CUA_AGENT_RSI_DATA || env.TINYRSI_DATA || defaultDataRoot(),
     env.CUA_AGENT_RSI_MODELS ?? env.TINYRSI_MODELS,
     env.CUA_AGENT_RSI_HTTP_ORIGIN,
-    runtimeId.parse(env.CUA_AGENT_RSI_DEFAULT_RUNTIME ?? "pi"),
+    runtimeId.optional().parse(env.CUA_AGENT_RSI_DEFAULT_RUNTIME),
   );

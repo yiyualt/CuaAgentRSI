@@ -95,6 +95,20 @@ test("remote HTTP is opt-in for exactly one origin, without exposing it to the b
   assert.equal(fromEnv(env).models.size, 1);
 });
 
+test("FE-016 · default to DSH and support explicit Pi rollback in the same workspace", (t) => {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), "CuaAgentRSI-runtime-")));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const env = { WORKSPACE: join(dir, "project"), CUA_AGENT_RSI_DATA: join(dir, "data") };
+  mkdirSync(env.WORKSPACE);
+  const current = fromEnv(env);
+  assert.equal(current.catalog.defaultRuntime, "dsh");
+  assert.equal(configuration(env.WORKSPACE, env.CUA_AGENT_RSI_DATA).catalog.defaultRuntime, "dsh");
+  const rollback = fromEnv({ ...env, CUA_AGENT_RSI_DEFAULT_RUNTIME: "pi" });
+  assert.equal(rollback.catalog.defaultRuntime, "pi");
+  assert.equal(rollback.data, current.data);
+  assert.throws(() => fromEnv({ ...env, CUA_AGENT_RSI_DEFAULT_RUNTIME: "unknown" }));
+});
+
 test("new settings take priority while existing launch scripts still work", (t) => {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), "CuaAgentRSI-env-")));
   t.after(() => rmSync(dir, { recursive: true, force: true }));

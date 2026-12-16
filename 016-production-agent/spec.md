@@ -1,6 +1,6 @@
 # FE-016　用生产级 Agent 替换 Pi Agent
 
-**方案已通过 · [实施及验收记录](acceptance.md) · 默认切换待评审**　2026-12-17
+**已验收 · [实施及验收记录](acceptance.md) · 新会话默认使用 DSH**　2026-12-17
 
 [技术方案](plan.md) · [实施任务](tasks.md) · [V0 需求](../spec.md)
 

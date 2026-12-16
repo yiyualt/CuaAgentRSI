@@ -1,6 +1,6 @@
 # FE-016　DSH 接入方案
 
-**方案已通过 · [实施及验收记录](acceptance.md) · 默认切换待评审**　2026-12-17
+**已验收 · [实施及验收记录](acceptance.md) · 新会话默认使用 DSH**　2026-12-17
 
 [需求规格](spec.md) · [实施任务](tasks.md) · [V0 方案](../plan.md)
 
@@ -122,4 +122,4 @@ sequenceDiagram
 
 V0 的 `run.started.piVersion` 可识别旧 Pi 会话，读取时归一化为 Pi 元数据。保留原 `runs/` 和 `sessions/` 文件，不批量改写。新记录使用 `schemaVersion: 2` 和 `runtime: { id, version }`。新建会话时由服务端选择执行器，列表与详情返回绑定信息。当前实现使用 Zod 按事件类型分派，读取旧版开始事件时先转换为统一结构，再执行后续校验。用应用会话 ID 定位 DSH 独立存储并持久化对应的根会话 ID。映射缺失、损坏或冲突时保留记录、阻止发送，禁止静默新建空会话。
 
-建议新增 `CUA_AGENT_RSI_DEFAULT_RUNTIME=pi|dsh`，验证期默认 `pi`。通过 [实施任务](tasks.md) 的全部验收后才改为 `dsh`。回退时在兼容两种记录格式的服务中将新会话默认值切回 `pi`，保留 DSH 数据。不得直接使用只理解 V0 事件的旧程序写入混合数据目录。
+验收通过后，服务默认使用 `dsh` 创建新会话。回退时设置 `CUA_AGENT_RSI_DEFAULT_RUNTIME=pi` 并重启，保留 DSH 数据。不得直接使用只理解 V0 事件的旧程序写入混合数据目录。

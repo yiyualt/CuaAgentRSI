@@ -1,6 +1,6 @@
 # CuaAgentRSI
 
-CuaAgentRSI 在浏览器中运行 Agent。你可以选择模型、检索项目、查看工具结果，随时停止任务，重启后继续历史会话。新会话默认使用 Pi。启用 DSH 后，可以逐次批准文件修改和前台测试。
+CuaAgentRSI 在浏览器中运行 Agent。你可以选择模型、检索项目、查看工具结果，随时停止任务，重启后继续历史会话。新会话默认使用 DSH，文件修改和前台命令需要逐次批准。历史 Pi 会话继续使用 Pi。
 
 V0 通过 [Pi Coding Agent SDK 1.6.0](https://github.com/earendil-works/pi/blob/v1.6.0/packages/coding-agent/docs/sdk.md) 直接运行 Pi。无需 Pi CLI、TUI 或 TinyRSI 服务。后续版本计划通过本地 SDK 或远程接口调用 TinyRSI 提供的自进化能力。
 
@@ -29,18 +29,18 @@ CUA_AGENT_RSI_MODELS="$PWD/models.local.json" WORKSPACE="$PWD" npm start
 - `PORT` 默认为 `4317`。服务只监听 `127.0.0.1`。同一组工作目录和数据目录只能启动一个实例。
 - 在终端按 `Ctrl+C` 停止服务。运行中的任务会标记为中断。网页里的「停止」只影响当前执行。
 
-## 试用 DSH 和切回 Pi
+## 使用 DSH 和切回 Pi
 
 构建后，在仓库根目录启动服务。将示例路径替换为本机的测试项目目录。
 
 ```sh
-CUA_AGENT_RSI_DEFAULT_RUNTIME=dsh CUA_AGENT_RSI_MODELS="$PWD/models.local.json" \
+CUA_AGENT_RSI_MODELS="$PWD/models.local.json" \
   WORKSPACE=/path/to/sample-project npm start
 ```
 
 新建会话，检查页眉中的「DSH · 逐次授权」。先让它查找并读取 README，再要求修正其中一行。确认文件名、原文和新内容后允许一次。下一次编辑或运行 `npm test` 需要重新确认。只有网页中的授权按钮可以放行，聊天文字不会授予权限。等候超过 5 分钟、停止或重启后请求失效。若出现「结果待核对」，先检查实际文件和测试输出。
 
-停止服务，将 `CUA_AGENT_RSI_DEFAULT_RUNTIME` 改为 `pi` 并重启即可切回。保持工作目录和数据目录不变，旧会话仍按原运行时继续。遇到 DSH 不可用，先检查 `node -v`，用支持的版本执行 `npm ci` 和 `npm run build`。会话映射丢失时请保留数据目录，从备份恢复。混合记录需要此版本或更新的兼容服务。
+停止服务，设置 `CUA_AGENT_RSI_DEFAULT_RUNTIME=pi` 后重启即可切回 Pi。取消该变量或设置为 `dsh` 后重启即可恢复默认值。保持工作目录和数据目录不变，旧会话仍按原运行时继续。遇到 DSH 不可用，先检查 `node -v`，用支持的版本执行 `npm ci` 和 `npm run build`。会话映射丢失时请保留数据目录，从备份恢复。混合记录需要此版本或更新的兼容服务。
 
 ## 模型设置
 
@@ -134,4 +134,4 @@ npm audit
 | 范围 | 状态 | 需求规格 | 技术方案 | 实施任务 |
 | --- | --- | --- | --- | --- |
 | V0 · Pi Agent 与 Web 服务 | 已实现 | [spec.md](spec.md) | [plan.md](plan.md) | [task.md](task.md) |
-| FE-016 · 生产级 Agent 与原生工具 | 可选 DSH，默认切换待评审 | [spec.md](016-production-agent/spec.md) | [plan.md](016-production-agent/plan.md) | [tasks.md](016-production-agent/tasks.md) |
+| FE-016 · 生产级 Agent 与原生工具 | 已验收，新会话默认 DSH | [spec.md](016-production-agent/spec.md) | [plan.md](016-production-agent/plan.md) | [tasks.md](016-production-agent/tasks.md) |
