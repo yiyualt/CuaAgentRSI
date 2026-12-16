@@ -16,6 +16,7 @@ import {
 } from "node:fs";
 import { snapshot } from "../production/plugins/workspace.mjs";
 import { models } from "../production/configs/models.mjs";
+import { providers } from "../production/plugins/provider.mjs";
 import { restrict } from "../production/plugins/gateway.mjs";
 import { profile } from "../production/configs/web.mjs";
 import { summary } from "./trajectory/host.mjs";
@@ -86,7 +87,7 @@ test("文件内容与预览不同、审批期间变更和旧决定均不能写�
   assert.throws(next.commit);
   assert.equal(readFileSync(path, "utf8"), "changed");
 });
-test("远程 HTTP 必须匹配显式来源，缺密钥和重复别名均停止", (t) => {
+test("远程 HTTP 仍须匹配显式来源，网页只显示配置的模型名称", async (t) => {
   const { dir } = sample(t),
     file = join(dir, "models.json");
   const model = {
@@ -101,9 +102,14 @@ test("远程 HTTP 必须匹配显式来源，缺密钥和重复别名均停止",
   const env = { MY_KEY: "not-for-browser", CUA_AGENT_RSI_HTTP_ORIGIN: "http://example.org:8080" };
   assert.throws(() => models(file, { ...env, CUA_AGENT_RSI_HTTP_ORIGIN: "http://example.org" }));
   assert.throws(() => models(file, { ...env, MY_KEY: "" }), /密钥/);
-  const [selected] = models(file, env);
-  assert.match(selected.label, /HTTP 明文/);
-  assert.ok(!JSON.stringify(profile(dir, {}, false)).includes(env.MY_KEY));
+  const route = await providers(models(file, env), dir, new AbortController().signal);
+  t.after(() => route.close());
+  const [provider] = Object.values(route.providers);
+  assert.equal(provider.displayName, model.name);
+  assert.equal(provider.models[0].name, model.name);
+  const patch = JSON.stringify(profile(dir, route.providers, false));
+  assert.ok(!patch.includes(env.MY_KEY));
+  assert.ok(!patch.includes(new URL(model.baseUrl).host));
   writeFileSync(file, JSON.stringify([model, model]));
   assert.throws(() => models(file, env));
   assert.deepEqual(models(undefined), []);

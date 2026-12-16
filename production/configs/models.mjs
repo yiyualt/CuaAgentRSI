@@ -44,12 +44,6 @@ export function models(file, env = process.env) {
   return entries.map((m) => {
     const key = m.apiKeyEnv ? env[m.apiKeyEnv]?.trim() : undefined;
     if (m.apiKeyEnv && !key) throw Error("模型 " + m.id + " 缺少密钥，请设置 " + m.apiKeyEnv);
-    const url = new URL(m.baseUrl);
-    const risk = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)
-      ? "本机"
-      : url.protocol === "https:"
-        ? "远程 HTTPS"
-        : "远程 HTTP 明文，密钥和内容可能被读取";
-    return { ...m, key, label: m.name + " · " + risk + " · " + url.host };
+    return { ...m, key };
   });
 }

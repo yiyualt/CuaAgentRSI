@@ -136,13 +136,13 @@ export async function providers(entries, home, signal) {
     providers[provider] = {
       api: "openai-completions",
       baseURL: "http://127.0.0.1:" + server.address().port + "/" + provider,
-      displayName: model.label,
+      displayName: model.name,
       apiKeyEnv: key,
       compat: { maxTokensField: "max_tokens", supportsStore: false, supportsDeveloperRole: false },
       models: [
         {
           id: model.model,
-          name: model.label,
+          name: model.name,
           contextWindow: model.contextWindow,
           maxTokens: model.maxTokens,
           reasoning: false,

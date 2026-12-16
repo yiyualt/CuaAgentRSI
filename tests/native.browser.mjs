@@ -251,15 +251,10 @@ test("原生 Web、会话、审批与侧栏插件", { timeout: 1200000 }, async 
   assert.equal(requests.length, before);
   assert.equal(load(draft), "created");
   assert.doesNotMatch(await issue("invalid", ["read", { file_path: ".env" }]), new RegExp(key));
-  await page
-    .getByText(/^alpha ·/)
-    .last()
-    .click();
+  await page.getByRole("button", { name: "Select model, current alpha", exact: true }).click();
   await page.getByText("Model", { exact: true }).last().click();
-  await page
-    .getByText(/^beta ·/)
-    .last()
-    .click();
+  await page.getByText("beta", { exact: true }).last().click();
+  await page.getByRole("button", { name: "Select model, current beta", exact: true }).waitFor();
   await issue("recall");
   assert.equal(requests.at(-1).body.model, "beta-task");
   assert.equal(requests.at(-1).body.thinking.type, "enabled");
@@ -274,10 +269,7 @@ test("原生 Web、会话、审批与侧栏插件", { timeout: 1200000 }, async 
   assert.ok(JSON.stringify(requests.at(-1).body.messages).includes(marker));
   await page.getByText("New Session", { exact: true }).first().click();
   await visible(page, "Into the Unknown");
-  await page
-    .getByText(/^alpha ·/)
-    .last()
-    .waitFor();
+  await page.getByRole("button", { name: "Select model, current alpha", exact: true }).waitFor();
   action = undefined;
   answer = "hold";
   await submit(page, "stop-this");
