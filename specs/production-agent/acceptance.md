@@ -2,7 +2,7 @@
 
 2026-12-17 · macOS 26.5.2，Apple Silicon，Node 24.22.3，npm 11.19.1
 
-[需求规格](spec.md) · [技术方案](plan.md) · [实施任务](tasks.md) · [启动和切回 Pi](../../README.md)
+[需求规格](spec.md) · [技术方案](plan.md) · [实施任务](tasks.md)
 
 **结论**　FE-016 已验收。真实本地模型和远程网关均完成了浏览器操作，Pi → DSH → Pi 回退演练通过。新会话默认使用 DSH，历史 Pi 会话保留原运行时。
 

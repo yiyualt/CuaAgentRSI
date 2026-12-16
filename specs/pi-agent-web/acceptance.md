@@ -34,7 +34,7 @@
 
 ## 真实模型演示
 
-用 [README 的本地运行方式](../../README.md) 启动应用，将工作目录设为独立测试目录。只开放 `list_workspace`、`read_text`。测试目录的 `README.md` 仅含下面两行，两个测试值均未出现在用户提问中。
+在本机启动应用，将工作目录设为独立测试目录。只开放 `list_workspace`、`read_text`。测试目录的 `README.md` 仅含下面两行，两个测试值均未出现在用户提问中。
 
 ```text
 Use: npm run quartz-7513
