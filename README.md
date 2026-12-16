@@ -135,3 +135,4 @@ npm audit
 | --- | --- | --- | --- | --- |
 | V0 · Pi Agent 与 Web 服务 | 已实现 | [spec.md](spec.md) | [plan.md](plan.md) | [task.md](task.md) |
 | FE-016 · 生产级 Agent 与原生工具 | 已验收，新会话默认 DSH | [spec.md](016-production-agent/spec.md) | [plan.md](016-production-agent/plan.md) | [tasks.md](016-production-agent/tasks.md) |
+| FE-017 · 复用 DSH 原生 Web 服务与界面 | 待评审 | [spec.md](017-dsh-native-web/spec.md) | [plan.md](017-dsh-native-web/plan.md) | [tasks.md](017-dsh-native-web/tasks.md) |
