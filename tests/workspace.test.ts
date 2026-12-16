@@ -65,6 +65,36 @@ test("AC1, AC2 · reject bad model configuration and never expose provider crede
   }
 });
 
+test("remote HTTP is opt-in for exactly one origin, without exposing it to the browser", (t) => {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), "CuaAgentRSI-http-")));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const workspace = join(dir, "project");
+  mkdirSync(workspace);
+  const file = join(dir, "models.json");
+  const env = { WORKSPACE: workspace, CUA_AGENT_RSI_DATA: join(dir, "data"), CUA_AGENT_RSI_MODELS: file };
+  const origin = "http://gateway.example:8080";
+  const allowed = { ...env, CUA_AGENT_RSI_HTTP_ORIGIN: origin };
+  const select = (baseUrl: string) =>
+    writeFileSync(file, JSON.stringify([{ id: "test", name: "Test", model: "demo", baseUrl }]));
+  select(origin + "/v1");
+  assert.equal(fromEnv(env).models.size, 0);
+  const config = fromEnv(allowed);
+  assert.equal(config.catalog.defaultModel, "test");
+  assert.ok(!JSON.stringify(config.catalog).includes(origin));
+  for (const url of [
+    "http://gateway.example:8081/v1",
+    "http://gateway.example.invalid:8080/v1",
+    "http://user:secret@gateway.example:8080/v1",
+    origin + "/v1?key=value",
+    origin + "/v1#fragment",
+  ]) {
+    select(url);
+    assert.equal(fromEnv(allowed).models.size, 0);
+  }
+  select("https://other.example/v1");
+  assert.equal(fromEnv(env).models.size, 1);
+});
+
 test("new settings take priority while existing launch scripts still work", (t) => {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), "CuaAgentRSI-env-")));
   t.after(() => rmSync(dir, { recursive: true, force: true }));

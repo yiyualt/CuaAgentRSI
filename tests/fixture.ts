@@ -10,6 +10,8 @@ import { createApp } from "../server/app.js";
 
 interface ProviderRequest {
   model: string;
+  thinking?: { type: string };
+  reasoning_effort?: string;
   messages: { role: string; content: unknown }[];
   tools: { function: { name: string } }[];
 }
@@ -78,7 +80,7 @@ async function respond(body: ProviderRequest, res: ServerResponse) {
   res.end("data: [DONE]\n\n");
 }
 
-export async function fixture() {
+export async function fixture(options: { deepseekThinking?: boolean } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "CuaAgentRSI-"));
   const workspace = join(dir, "project");
   const data = join(dir, "data");
@@ -112,6 +114,7 @@ export async function fixture() {
         model: name + "-model",
         baseUrl,
         apiKeyEnv: "TINY_TEST_CREDENTIAL",
+        ...options,
       })),
     ),
   );

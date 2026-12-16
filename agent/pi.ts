@@ -24,6 +24,8 @@ export interface Endpoint {
   apiKeyEnv?: string;
   contextWindow: number;
   maxTokens: number;
+  deepseekThinking?: boolean;
+  timeoutSec?: number;
 }
 
 function resources(): ResourceLoader {
@@ -67,11 +69,19 @@ export async function createRuntime(data: string, endpoints: Iterable<Endpoint>)
           id: cfg.model,
           name: cfg.name,
           input: ["text"],
-          reasoning: false,
+          reasoning: cfg.deepseekThinking !== undefined,
           cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
           contextWindow: cfg.contextWindow,
           maxTokens: cfg.maxTokens,
-          compat: { supportsStore: false, supportsDeveloperRole: false, maxTokensField: "max_tokens" },
+          compat: {
+            supportsStore: false,
+            supportsDeveloperRole: false,
+            maxTokensField: "max_tokens",
+            ...(cfg.deepseekThinking !== undefined && {
+              thinkingFormat: "deepseek" as const,
+              requiresReasoningContentOnAssistantMessages: true,
+            }),
+          },
         },
       ],
     });
@@ -126,11 +136,11 @@ export function piExecutor(root: string, data: string, runtime: ModelRuntime): E
       agentDir: data,
       modelRuntime: runtime,
       model,
-      thinkingLevel: "off",
+      thinkingLevel: endpoint.deepseekThinking ? "high" : "off",
       sessionManager: manager,
       resourceLoader: resources(),
       settingsManager: SettingsManager.inMemory({
-        retry: { enabled: false, provider: { maxRetries: 0, timeoutMs: 120000 } },
+        retry: { enabled: false, provider: { maxRetries: 0, timeoutMs: (endpoint.timeoutSec ?? 120) * 1000 } },
         compaction: { enabled: false },
       }),
       noTools: "builtin",

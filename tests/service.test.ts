@@ -8,8 +8,8 @@ import { fixture, sample, sentinel } from "./fixture.js";
 import { Conversations } from "../server/runs.js";
 import { createRuntime, piExecutor } from "../agent/pi.js";
 
-async function client() {
-  const f = await fixture();
+async function client(options?: Parameters<typeof fixture>[0]) {
+  const f = await fixture(options);
   const request = (path: string, options?: RequestInit) => {
     // Tests restart a listener on the same port before Node's idle pool gets a FIN.
     const headers = new Headers(options?.headers);
@@ -71,6 +71,17 @@ test("AC1, AC2, AC7 · Pi sessions survive restarts and use only the selected mo
   await c.restart(false);
   assert.equal((await c.send("x")).status, 503);
   assert.deepEqual((await (await c.request("/models")).json()).models, []);
+});
+
+test("Pi sends the configured DeepSeek thinking mode through a custom gateway", async (t) => {
+  for (const deepseekThinking of [true, false]) {
+    const c = await client({ deepseekThinking });
+    t.after(c.close);
+    const events = await c.events(await c.submit("hello"));
+    assert.equal(events.at(-1)?.type, "run.finished");
+    assert.deepEqual(c.requests[0].thinking, { type: deepseekThinking ? "enabled" : "disabled" });
+    assert.equal(c.requests[0].reasoning_effort, deepseekThinking ? "high" : undefined);
+  }
 });
 
 test("AC3, AC4 · real Pi tool loop, ordered stream and scoped reads", async (t) => {

@@ -5,7 +5,7 @@ import { basename, join, relative, resolve, sep } from "node:path";
 import { z } from "zod";
 import { alias, type Catalog } from "../shared/protocol.js";
 
-const modelConfig = z
+const modelConfig = (httpOrigin?: string) => z
   .strictObject({
     id: alias,
     name: z.string().trim().min(1).max(80),
@@ -17,7 +17,8 @@ const modelConfig = z
         !u.search &&
         !u.hash &&
         (u.protocol === "https:" ||
-          (u.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(u.hostname)))
+          (u.protocol === "http:" &&
+            (["localhost", "127.0.0.1", "[::1]"].includes(u.hostname) || u.origin === httpOrigin)))
       );
     }),
     model: z.string().trim().min(1).max(200),
@@ -27,11 +28,13 @@ const modelConfig = z
       .optional(),
     contextWindow: z.int().min(2048).default(32768),
     maxTokens: z.int().positive().default(4096),
+    deepseekThinking: z.boolean().optional(),
+    timeoutSec: z.int().positive().max(3600).optional(),
   })
   .refine((m) => m.maxTokens < m.contextWindow);
-export type ModelConfig = z.infer<typeof modelConfig>;
+export type ModelConfig = z.infer<ReturnType<typeof modelConfig>>;
 
-export function configuration(workspace: string, dataRoot: string, modelFile?: string) {
+export function configuration(workspace: string, dataRoot: string, modelFile?: string, httpOrigin?: string) {
   const root = realpathSync(workspace);
   if (!statSync(root).isDirectory()) throw new Error("工作目录无效");
   const inside = (dir: string, file: string) => {
@@ -55,7 +58,7 @@ export function configuration(workspace: string, dataRoot: string, modelFile?: s
   if (modelFile) {
     try {
       const entries = z
-        .array(modelConfig)
+        .array(modelConfig(httpOrigin))
         .min(1)
         .parse(JSON.parse(readFileSync(modelFile, "utf8")));
       if (new Set(entries.map((m) => m.id)).size !== entries.length) throw new Error();
@@ -93,4 +96,5 @@ export const fromEnv = (env: NodeJS.ProcessEnv = process.env) =>
     env.WORKSPACE || process.cwd(),
     env.CUA_AGENT_RSI_DATA || env.TINYRSI_DATA || defaultDataRoot(),
     env.CUA_AGENT_RSI_MODELS ?? env.TINYRSI_MODELS,
+    env.CUA_AGENT_RSI_HTTP_ORIGIN,
   );
