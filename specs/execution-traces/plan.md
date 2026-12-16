@@ -1,6 +1,6 @@
 # FE-003　执行轨迹与用量分析方案
 
-**待评审**　V1 · 2026-12-17 · CuaAgentRSI 基线 `68cbac7`
+**已评审 · [验收记录](acceptance.md)**　V1 · 2026-12-17 · CuaAgentRSI 基线 `68cbac7`
 
 [需求规格](spec.md) · [实施任务](tasks.md) · [FE-017 技术方案](../dsh-native-web/plan.md)
 
@@ -10,7 +10,7 @@ DSH 继续负责执行、会话、工具和授权。生产系统通过插件观�
 
 [FE-017 的宿主样例](../../tests/trajectory/host.mjs)只记住最后结束的会话，读取时又只保留最后一轮。[客户端样例](../../tests/trajectory/client.js)验证了侧栏注册方式。本期复用扩展机制，正式查询必须指定有权限的轨迹，不能共用「最近会话」变量。测试入口仅供隔离测试。
 
-### 拟议代码位置
+### 代码位置
 
 ```text
 CuaAgentRSI/
@@ -20,11 +20,15 @@ CuaAgentRSI/
 │   └── plugins/trajectory/
 │       ├── package.json
 │       ├── host.mjs
+│       ├── events.mjs
+│       ├── version.mjs
 │       └── client.js
 ├── rsi/trajectory/
 │   ├── schema.mjs
 │   ├── analysis.mjs
-│   └── store.mjs
+│   ├── store.mjs
+│   ├── queue.mjs
+│   └── worker.mjs
 └── tests/
 ```
 
@@ -35,7 +39,7 @@ CuaAgentRSI/
 
 ## 从原生事件构造轨迹
 
-下表依据当前检出的 [DSH 会话定义](https://github.com/deepseek-ai/deepseek-harness/blob/181d6850adc0aee018af2e4d66def7f42f23e3be/packages/core/session/src/types.ts)、[执行循环](https://github.com/deepseek-ai/deepseek-harness/blob/181d6850adc0aee018af2e4d66def7f42f23e3be/packages/core/agent-loop/src/agent.ts)和[审批事件](https://github.com/deepseek-ai/deepseek-harness/blob/181d6850adc0aee018af2e4d66def7f42f23e3be/packages/interaction/user-approval/src/types.ts)。实现前用真实插件和合成模型核对事件顺序及字段可见性。
+下表依据当前检出的 [DSH 会话定义](https://github.com/deepseek-ai/deepseek-harness/blob/181d6850adc0aee018af2e4d66def7f42f23e3be/packages/core/session/src/types.ts)、[执行循环](https://github.com/deepseek-ai/deepseek-harness/blob/181d6850adc0aee018af2e4d66def7f42f23e3be/packages/core/agent-loop/src/agent.ts)和[审批事件](https://github.com/deepseek-ai/deepseek-harness/blob/181d6850adc0aee018af2e4d66def7f42f23e3be/packages/interaction/user-approval/src/types.ts)。已用真实插件和合成模型核对事件顺序及字段可见性。
 
 | 来源 | 用途 | 关联与例外 |
 | --- | --- | --- |
@@ -72,11 +76,11 @@ CuaAgentRSI/
 4. **覆盖范围**　[当前适配器](https://github.com/deepseek-ai/deepseek-harness/blob/181d6850adc0aee018af2e4d66def7f42f23e3be/packages/llm/llm-pi-ai/src/stream.ts)在结束或失败时映射用量，不能仅靠存在 `usage` 判断上游已计量。用合成服务验证缺失、默认全零和真实回报。无来源证据的全零按未知处理，不改模型路由、不估算费用。
 5. **最高值**　先按步骤汇总，再分别比较步骤耗时和 Token。仅完整可比的步骤参与对应排名，显示并列项、覆盖范围和步骤链接。若都不完整，只显示已知分项。摘要与详情使用同一统计函数。
 
-当前[模型适配代码](../../production/plugins/provider.mjs)会重组上游请求，未显式请求流式用量。先验证服务主动返回用量时能否完整传到 DSH。对确实需要显式请求且已验证支持的模型，拟允许按模型配置开启 `stream_options.include_usage`，默认保持原请求。不能为补取统计而重发一次推理请求。验收时分别列出已验证的模型和仍缺少用量的模型。
+当前[模型适配代码](../../production/plugins/provider.mjs)会重组上游请求，默认不显式请求流式用量。已验证合成服务主动返回的用量能够传到 DSH。对要求显式请求且支持此参数的模型，可通过 `includeUsage` 开启 `stream_options.include_usage`，默认保持原请求。不能为补取统计而重发一次推理请求。验收时分别列出已验证的模型和仍缺少用量的模型。
 
 ## 存储、恢复与访问
 
-- 默认随原生服务加载。拟以 `CUA_AGENT_RSI_TRACE=0` 关闭，关闭时不注册页面、接口或采集器，不删除旧轨迹，也不事后采集关闭期间的轮次。
+- 默认随原生服务加载。以 `CUA_AGENT_RSI_TRACE=0` 关闭，关闭时不注册页面、接口或采集器，不删除旧轨迹，也不事后采集关闭期间的轮次。
 - 独立存放在 [工作区专属的 DSH_HOME](../../scripts/web.mjs) 下的 `rsi/trajectory.sqlite`，位于受限工作副本之外。使用项目已采用的 `node:sqlite`。目录仅本机用户可访问，数据库及附属文件保持私有，拒绝符号链接。禁止写入原生会话库、源码目录或 `vendor/`。
 - 事件回调只提取允许字段，交给有容量上限的后台写入队列。按工作区、会话和事件序号去重，在同一事务更新记录与进度。流式计时以结算序号补充已有记录。重试落库不能新增调用。列表读取摘要，详情按标识读取，避免每次打开都扫描会话全文。
 - 正常退出限时排空队列。重启只检查已登记的未结束或有缺口的轮次，利用 [sessionQuery](https://github.com/deepseek-ai/deepseek-harness/blob/181d6850adc0aee018af2e4d66def7f42f23e3be/packages/session-query/session-query/README.zh.md) 只读核对原生事件。跳过继承的历史和已处理事件。无法确认时显示中断或记录不完整。写入首条记录前若进程崩溃，该轮可能没有轨迹，不承诺恢复未持久化的数据。

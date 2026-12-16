@@ -48,6 +48,7 @@ export async function providers(entries, home, signal) {
         if (fn.name === "read") fn.description = "Read UTF-8 text using only a relative file_path.";
       }
       const body = { model: id, stream, messages, tools, max_tokens: model.maxTokens };
+      if (model.includeUsage) body.stream_options = { include_usage: true };
       if (model.deepseekThinking !== undefined) {
         body.thinking = { type: model.deepseekThinking ? "enabled" : "disabled" };
         if (model.deepseekThinking) body.reasoning_effort = "high";

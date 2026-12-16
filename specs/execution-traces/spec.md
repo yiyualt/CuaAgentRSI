@@ -1,6 +1,6 @@
 # FE-003　执行轨迹与用量分析
 
-**待评审**　V1 · 2026-12-17
+**已评审 · [验收记录](acceptance.md)**　V1 · 2026-12-17
 
 [技术方案](plan.md) · [实施任务](tasks.md) · [FE-017 验收记录](../dsh-native-web/acceptance.md)
 

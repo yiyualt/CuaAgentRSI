@@ -5,6 +5,7 @@
     "model": "Qwen/Qwen3-1.7B",
     "baseUrl": "http://127.0.0.1:30000/v1",
     "contextWindow": 32768,
-    "maxTokens": 4096
+    "maxTokens": 4096,
+    "includeUsage": false
   }
 ]

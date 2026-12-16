@@ -26,6 +26,7 @@ const modelConfig = (httpOrigin) =>
       contextWindow: z.int().min(2048).default(32768),
       maxTokens: z.int().positive().default(4096),
       deepseekThinking: z.boolean().optional(),
+      includeUsage: z.boolean().optional(),
       timeoutSec: z.int().positive().max(3600).optional(),
     })
     .refine((m) => m.maxTokens < m.contextWindow);

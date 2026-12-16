@@ -95,6 +95,10 @@ test("原生 Web、会话、审批与侧栏插件", { timeout: 1200000 }, async 
       send({ content: reply });
       send({}, "stop");
     }
+    if (body.model === "alpha-task" || body.stream_options?.include_usage) {
+      const usage = { prompt_tokens: 80, completion_tokens: 10, total_tokens: 90 };
+      res.write("data: " + JSON.stringify({ model: body.model, choices: [], usage }) + "\n\n");
+    }
     res.end("data: [DONE]\n\n");
   });
   fake.listen(0, "127.0.0.1");
@@ -110,6 +114,7 @@ test("原生 Web、会话、审批与侧栏插件", { timeout: 1200000 }, async 
         baseUrl: "http://127.0.0.1:" + fake.address().port + "/v1",
         apiKeyEnv: "TEST_SECRET",
         deepseekThinking: id === "beta",
+        includeUsage: id === "beta",
         maxTokens: 1234,
         contextWindow: 8192,
         timeoutSec: 30,
@@ -172,6 +177,14 @@ test("原生 Web、会话、审批与侧栏插件", { timeout: 1200000 }, async 
     return page;
   }
   let page = await launch(true);
+  const traces = async (p = page, path = "traces") =>
+    p.evaluate(async (path) => {
+      const r = await fetch("/api/cua/" + path);
+      if (!r.ok) throw Error("Trace response " + r.status);
+      return r.json();
+    }, path);
+  assert.equal((await traces()).items.length, 0);
+  assert.equal((await fetch(origin + "/api/cua/traces")).ok, false);
   const command = (command) => ["bash", { command, description: "test" }];
   async function issue(name, tool, decision) {
     console.log("测试", name);
@@ -202,6 +215,7 @@ test("原生 Web、会话、审批与侧栏插件", { timeout: 1200000 }, async 
     "write",
   ]);
   assert.equal(requests[0].body.max_tokens, 1234);
+  assert.equal(requests[0].body.stream_options, undefined);
   assert.equal(requests[0].body.thinking.type, "disabled");
   assert.ok(!JSON.stringify(requests.map((x) => x.body)).includes(key));
   const change = ["edit", { file_path: "demo.txt", old_string: "bad", new_string: "good" }];
@@ -214,6 +228,35 @@ test("原生 Web、会话、审批与侧栏插件", { timeout: 1200000 }, async 
     await accept();
   });
   assert.equal(load(file), "good " + marker);
+  await page.getByText("RSI", { exact: true }).click();
+  const panel = page.locator(".cua-rsi");
+  await panel.getByText("第 5 轮", { exact: true }).waitFor();
+  const firstPage = await traces();
+  assert.equal(firstPage.items.length, 5);
+  const latest = firstPage.items[0];
+  const tracePath = "trace?traceId=" + latest.traceId;
+  const record = await traces(page, tracePath);
+  assert.equal(record.summary.usage.total, 180);
+  assert.equal(record.steps[0].tools[0].outcome, "ok");
+  assert.equal(record.steps[0].tools[0].approvals[0].outcome, "allowed-once");
+  assert.ok(record.steps[0].attempts[0].durationMs >= 0 && record.steps[0].attempts[0].durationMs !== null);
+  assert.equal(record.version.harness.commit, pin.commit);
+  assert.equal(record.summary.models[0], "alpha-task");
+  assert.equal(
+    (await traces(page, "trace?traceId=" + firstPage.items[1].traceId)).steps[0].tools[0].outcome,
+    "rejected",
+  );
+  await panel.getByText("第 5 轮", { exact: true }).click();
+  await panel.getByText("耗时最长", { exact: true }).waitFor();
+  await panel.getByRole("button", { name: "第 1 步", exact: true }).first().click();
+  await panel.getByText("edit · 执行成功", { exact: true }).waitFor();
+  await panel.getByText("版本与配置", { exact: true }).click();
+  for (const secret of [marker, key, "SECRET_REASONING", "demo.txt", workspace, conf]) {
+    assert(!JSON.stringify(record).includes(secret));
+    assert(!(await panel.innerText()).includes(secret));
+  }
+  await panel.getByRole("button", { name: "返回原会话" }).click();
+  await editor(page).waitFor();
   await page.getByText("Test trajectory", { exact: true }).click();
   await page.waitForFunction(() =>
     document.querySelector('[data-testid="summary"]')?.innerText.includes("allowed-once"),
@@ -258,11 +301,17 @@ test("原生 Web、会话、审批与侧栏插件", { timeout: 1200000 }, async 
   await issue("recall");
   assert.equal(requests.at(-1).body.model, "beta-task");
   assert.equal(requests.at(-1).body.thinking.type, "enabled");
+  assert.equal(requests.at(-1).body.stream_options.include_usage, true);
+  const beta = (await traces()).items[0];
+  assert.deepEqual(beta.models, ["beta-task"]);
+  assert.notEqual(beta.versionId, latest.versionId);
+  assert.equal(beta.usage.total, 90);
   assert.ok(JSON.stringify(requests.at(-1).body.messages).includes(marker));
   assert.ok(!(await page.locator("body").innerText()).includes("SECRET_REASONING"));
   await page.close();
   await close();
   page = await launch(false);
+  assert.deepEqual(await traces(page, tracePath), record);
   await page.getByText("search", { exact: true }).first().click();
   await visible(page, "start-recall");
   await issue("after-restart");
@@ -282,9 +331,22 @@ test("原生 Web、会话、审批与侧栏插件", { timeout: 1200000 }, async 
   answer = "parallel";
   await submit(other, "parallel");
   await visible(other, "start-parallel");
+  const running = (await traces(other, "traces?status=running")).items;
+  assert.equal(running.length, 1);
+  assert.notEqual(running[0].sessionId, latest.sessionId);
   await page.getByRole("button", { name: /stop/i }).last().click();
   await delay(500);
   assert.ok(aborted);
+  const stopped = await traces(page, "trace?traceId=" + running[0].traceId);
+  assert.equal(stopped.summary.status, "aborted");
+  assert.equal(stopped.summary.userStopped, true);
+  assert.equal(stopped.summary.usage.total, null);
+  assert.ok(
+    (await traces(other, "traces?sessionId=" + latest.sessionId)).items.every(
+      (s) => s.sessionId === latest.sessionId,
+    ),
+  );
+  assert.equal((await traces(other, "traces?status=running")).items.length, 0);
   await other.reload();
   await visible(other, "start-parallel");
   assert.equal(statSync(artifact).mtimeMs, mtime);

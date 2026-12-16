@@ -7,9 +7,10 @@ import { dirname, join, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { root, source, vendor, runtime } from "./source.mjs";
 import { models } from "../production/configs/models.mjs";
-import { profile } from "../production/configs/web.mjs";
+import { persona, profile } from "../production/configs/web.mjs";
 import { check, digest } from "../production/plugins/workspace.mjs";
 import { providers } from "../production/plugins/provider.mjs";
+import { modelVersions, productVersion } from "../production/plugins/trajectory/version.mjs";
 
 function state(workspace, base) {
   const outside = (path) =>
@@ -67,7 +68,16 @@ export async function web(pin, signal, { env = process.env, plugins = [], onRead
   }
   try {
     for (const file of [patch, login]) rmSync(file, { force: true });
-    writeFileSync(patch, JSON.stringify(profile(home, route.providers, open, plugins)), {
+    const extras = [...plugins];
+    if (env.CUA_AGENT_RSI_TRACE !== "0") {
+      extras.push({
+        id: "cua-rsi-trajectory",
+        name: join(root, "production/plugins/trajectory/host.mjs"),
+        config: { version: productVersion(root, pin, persona), models: modelVersions(catalog) },
+      });
+    }
+    const config = profile(home, route.providers, open, extras);
+    writeFileSync(patch, JSON.stringify(config), {
       flag: "wx",
       mode: 0o600,
     });

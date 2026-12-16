@@ -1,0 +1,17 @@
+{
+  "name": "cua-rsi-trajectory",
+  "private": true,
+  "type": "module",
+  "exports": { ".": "./host.mjs", "./client": "./client.js" },
+  "dsh": {
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-react",
+        "@deepseek-ai/dsh-client-ui-slots",
+        "@deepseek-ai/dsh-client-ui-layout",
+        "@deepseek-ai/dsh-client-ui-workspace"
+      ]
+    }
+  }
+}
