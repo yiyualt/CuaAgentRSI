@@ -1,12 +1,12 @@
 # CuaAgentRSI
 
-CuaAgentRSI 在浏览器中运行一次完整的 Pi Agent 对话。用户选择模型，向项目提问，查看 Pi 读取了哪些文件，必要时停止生成。服务重启后，可以从历史会话继续提问。
+CuaAgentRSI 在浏览器中运行 Agent。你可以选择模型、检索项目、查看工具结果，随时停止任务，重启后继续历史会话。新会话默认使用 Pi。启用 DSH 后，可以逐次批准文件修改和前台测试。
 
 V0 通过 [Pi Coding Agent SDK 1.6.0](https://github.com/earendil-works/pi/blob/v1.6.0/packages/coding-agent/docs/sdk.md) 直接运行 Pi。无需 Pi CLI、TUI 或 TinyRSI 服务。后续版本计划通过本地 SDK 或远程接口调用 TinyRSI 提供的自进化能力。
 
 ## 快速开始
 
-准备 Node.js 22.19 或更新版本、npm 和一个支持流式响应及工具调用的 OpenAI Chat Completions 兼容服务。模型服务由用户提供。
+准备 Node.js 24.22.3（支持 `^24.22.3 || >=26.13.1`）、npm 和一个支持流式响应及工具调用的 OpenAI Chat Completions 兼容服务。模型服务由用户提供。仓库锁定 DSH 和 SDK 版本，无需全局安装 DSH。
 
 ```sh
 git clone https://github.com/yiyualt/CuaAgentRSI.git
@@ -24,10 +24,23 @@ CUA_AGENT_RSI_MODELS="$PWD/models.local.json" WORKSPACE="$PWD" npm start
 
 打开 [本机网页](http://127.0.0.1:4317)。选择「阅读 README」，点击发送。展开「读取文件」查看结果摘要，展开「执行记录」核对模型、工具权限与耗时。
 
-- `WORKSPACE` 指定允许 Pi 读取的目录，默认是启动服务的目录。建议先使用只含示例文件的目录。
+- `WORKSPACE` 指定项目目录，默认是启动服务的目录。建议先使用只含示例文件的目录。
 - `CUA_AGENT_RSI_MODELS` 指定配置文件路径。省略时仍可启动网页和阅读历史，发送功能会停用。修改配置后重启本机服务。
 - `PORT` 默认为 `4317`。服务只监听 `127.0.0.1`。同一组工作目录和数据目录只能启动一个实例。
 - 在终端按 `Ctrl+C` 停止服务。运行中的任务会标记为中断。网页里的「停止」只影响当前执行。
+
+## 试用 DSH 和切回 Pi
+
+构建后，在仓库根目录启动服务。将示例路径替换为本机的测试项目目录。
+
+```sh
+CUA_AGENT_RSI_DEFAULT_RUNTIME=dsh CUA_AGENT_RSI_MODELS="$PWD/models.local.json" \
+  WORKSPACE=/path/to/sample-project npm start
+```
+
+新建会话，检查页眉中的「DSH · 逐次授权」。先让它查找并读取 README，再要求修正其中一行。确认文件名、原文和新内容后允许一次。下一次编辑或运行 `npm test` 需要重新确认。只有网页中的授权按钮可以放行，聊天文字不会授予权限。等候超过 5 分钟、停止或重启后请求失效。若出现「结果待核对」，先检查实际文件和测试输出。
+
+停止服务，将 `CUA_AGENT_RSI_DEFAULT_RUNTIME` 改为 `pi` 并重启即可切回。保持工作目录和数据目录不变，旧会话仍按原运行时继续。遇到 DSH 不可用，先检查 `node -v`，用支持的版本执行 `npm ci` 和 `npm run build`。会话映射丢失时请保留数据目录，从备份恢复。混合记录需要此版本或更新的兼容服务。
 
 ## 模型设置
 
@@ -87,10 +100,12 @@ uv run --no-project --python 3.12 --with mlx-lm==0.32.2 mlx_lm.server \
 ## 权限和数据
 
 - 本机单用户使用，没有账号隔离。请勿将端口转发到公网或共享给其他用户。
-- 只启用 `list_workspace` 与 `read_text`。目录最多显示 100 项，单个 UTF-8 文件最多读取 32 KiB。拒绝越界、隐藏路径、符号链接、多重硬链接文件和部分常见敏感配置文件。没有 Shell、写入、编辑或自动加载项目扩展的能力。
+- Pi 只启用 `list_workspace` 与 `read_text`。目录最多显示 100 项，单个 UTF-8 文件最多读取 32 KiB。拒绝越界、隐藏路径、符号链接、多重硬链接文件和部分常见敏感配置文件。
+- DSH 每次执行使用独立进程和过滤后的项目副本。原生 `glob`、`grep`、`read` 可自动执行。跳过上述受限文件、`node_modules`、非文本和大于 32 KiB 的文件。副本上限为 20,000 个条目和 64 MiB 文本。原生 `write`、`edit` 需要授权，限已有目录内的普通文本。只将与预览完全一致的结果写回原项目。项目文件被其他程序改动时请重新申请。
+- 原生 `bash` 限 macOS 且要求可用的 `sandbox-exec`。只允许 `npm test`、`npm run test`、`node --test`、`node --version`、`pwd` 和受限的 `sleep`、`printf` 验证命令。每次确认后在只读副本执行，禁止联网，临时文件只写隔离目录，默认 30 秒、最多 60 秒。依赖已安装模块、编译产物或网络的测试可能无法运行。npm 依赖与 Node 位于同一发行目录。请确认项目测试脚本的内容再批准。
 - 文件名过滤无法识别所有敏感内容。不要把私密资料或不可信进程可以任意改写的目录作为工作目录。模型服务会收到对话与工具结果，网页展示的工具摘要可能短于发送给模型的原文。
 - 服务兼容旧的 `TINYRSI_MODELS` 和 `TINYRSI_DATA`，优先读取 `CUA_AGENT_RSI_MODELS` 和 `CUA_AGENT_RSI_DATA`。如果已有 `~/.tinyrsiagent` 且新目录尚未创建，服务会继续使用原目录。
-- `CUA_AGENT_RSI_DATA` 默认为 `~/.cuaagentrsi`，必须位于仓库和工作目录之外。每个工作目录按真实路径的 SHA-256 前 24 位分区。`sessions/` 保存 Pi 的模型上下文，`runs/` 保存用户可见事件，内容可能包含源代码。需要清理时先停止服务，备份并删除对应分区。
+- `CUA_AGENT_RSI_DATA` 默认为 `~/.cuaagentrsi`，必须位于仓库和工作目录之外。每个工作目录按真实路径的 SHA-256 前 24 位分区。`sessions/` 保存 Pi 上下文，`dsh/` 保存 DSH 的独立会话和模型上下文，`runs/` 保存用户可见事件。原生会话可能包含源代码、工具参数和模型推理数据。请勿公开这些文件。需要清理时先停止服务，备份并删除对应分区。
 - 刷新或断开网页不会停止运行。重新连接时补发缺少的事件。服务退出后，未完成的执行会标为中断，不会自动重复推理。历史记录在启动时载入内存，适合本机小规模使用。
 
 ## 开发与验证
@@ -99,7 +114,7 @@ uv run --no-project --python 3.12 --with mlx-lm==0.32.2 mlx_lm.server \
 CuaAgentRSI/
 ├── web/       React 对话界面
 ├── server/    Fastify 接口、事件流、执行记录与恢复
-├── agent/     Pi SDK 集成和只读工具
+├── agent/     Pi、DSH 执行器及工具策略
 ├── shared/    请求、响应、事件的类型与校验
 └── tests/     本地模型测试服务、集成与浏览器测试
 ```
@@ -112,11 +127,11 @@ npm run verify
 npm audit
 ```
 
-`npm run verify` 依次执行类型检查、生产构建、Node 测试和 Playwright 浏览器测试。自动测试使用真实 Pi SDK 与可控的本机测试服务，独立于个人模型配置。真实模型验收结果见 [V0 验收记录](acceptance.md)。
+`npm run verify` 依次执行类型检查、生产构建、Node 测试和 Playwright 浏览器测试。自动测试使用真实 Pi 和 DSH SDK 与可控的本机测试服务，独立于个人模型配置。真实模型验收结果见 [V0 验收记录](acceptance.md) 和 [FE-016 验收记录](016-production-agent/acceptance.md)。
 
 ## 设计与评审
 
 | 范围 | 状态 | 需求规格 | 技术方案 | 实施任务 |
 | --- | --- | --- | --- | --- |
 | V0 · Pi Agent 与 Web 服务 | 已实现 | [spec.md](spec.md) | [plan.md](plan.md) | [task.md](task.md) |
-| FE-016 · 生产级 Agent 与原生工具 | 方案待评审 | [spec.md](016-production-agent/spec.md) | [plan.md](016-production-agent/plan.md) | [tasks.md](016-production-agent/tasks.md) |
+| FE-016 · 生产级 Agent 与原生工具 | 可选 DSH，默认切换待评审 | [spec.md](016-production-agent/spec.md) | [plan.md](016-production-agent/plan.md) | [tasks.md](016-production-agent/tasks.md) |

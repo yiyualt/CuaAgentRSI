@@ -20,7 +20,9 @@ export const sample = "npm run azure-934";
 const paths = ["README.md", "missing.txt", "../outside.txt", "link.txt"];
 
 async function respond(body: ProviderRequest, res: ServerResponse) {
-  const latest = body.messages.findLastIndex((m) => m.role === "user");
+  const latest = body.messages.findLastIndex(
+    (m) => m.role === "user" && !JSON.stringify(m.content).includes("<system-reminder>"),
+  );
   const text = JSON.stringify(body.messages[latest]?.content);
   const results = body.messages.slice(latest).filter((m) => m.role === "tool");
   if (text.includes("deny-provider")) {
@@ -44,6 +46,28 @@ async function respond(body: ProviderRequest, res: ServerResponse) {
       );
   }
   send({ role: "assistant" });
+  if (
+    text.includes("native-file") &&
+    body.tools.some((t) => t.function.name === "write") &&
+    !results.length
+  ) {
+    send({
+      tool_calls: [
+        {
+          index: 0,
+          id: "native-write",
+          type: "function",
+          function: {
+            name: "write",
+            arguments: JSON.stringify({ file_path: "new.md", content: "preview-only\n" }),
+          },
+        },
+      ],
+    });
+    send({}, "tool_calls");
+    res.end("data: [DONE]\n\n");
+    return;
+  }
   if (text.includes("slow") || text.includes("broken")) {
     send({ content: "第一段" });
     await delay(text.includes("broken") ? 80 : 1400);
@@ -80,7 +104,7 @@ async function respond(body: ProviderRequest, res: ServerResponse) {
   res.end("data: [DONE]\n\n");
 }
 
-export async function fixture(options: { deepseekThinking?: boolean } = {}) {
+export async function fixture(options: { deepseekThinking?: boolean } = {}, initial: "pi" | "dsh" = "pi") {
   const dir = mkdtempSync(join(tmpdir(), "CuaAgentRSI-"));
   const workspace = join(dir, "project");
   const data = join(dir, "data");
@@ -118,7 +142,7 @@ export async function fixture(options: { deepseekThinking?: boolean } = {}) {
       })),
     ),
   );
-  const config = configuration(workspace, data, file);
+  const config = configuration(workspace, data, file, undefined, initial);
   let app = await createApp(config);
   let url = await app.listen({ host: "127.0.0.1", port: 0 });
   return {
@@ -132,10 +156,12 @@ export async function fixture(options: { deepseekThinking?: boolean } = {}) {
     disconnect() {
       app.server.closeAllConnections();
     },
-    async restart(configured = true) {
+    async restart(configured = true, runtime: "pi" | "dsh" = initial) {
       const port = +new URL(url).port;
       await app.close();
-      app = await createApp(configuration(workspace, data, configured ? file : undefined));
+      app = await createApp(
+        configuration(workspace, data, configured ? file : undefined, undefined, runtime),
+      );
       url = await app.listen({ host: "127.0.0.1", port });
     },
     async close() {

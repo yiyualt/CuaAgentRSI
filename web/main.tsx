@@ -47,6 +47,7 @@ const narrow = () => matchMedia("(max-width: 760px)").matches;
 
 function App() {
   const [config, setConfig] = useState<Catalog>();
+  const [runtime, setRuntime] = useState<SessionInfo["runtime"]>("pi");
   const [history, setHistory] = useState<SessionInfo[]>([]);
   const [selected, setSelected] = useState(currentId);
   const [runs, setRuns] = useState<Array<{ runId: string; status: Status }>>([]);
@@ -104,6 +105,7 @@ function App() {
       setConfig(next);
       setOffline(false);
       const choice = room?.modelId ?? next.defaultModel;
+      setRuntime(room?.runtime ?? next.defaultRuntime);
       if (choice && !next.models.some((m) => m.modelId === choice))
         setError("历史模型已不可用，请重新选择。");
       else setModel(choice ?? "");
@@ -265,7 +267,7 @@ function App() {
             <div className="server-state">
               <i className={offline ? "dot off" : "dot"} />
               {offline ? "本机服务未连接" : "本机服务已连接"}
-              <small>V0</small>
+              <small>{runtime === "pi" ? "Pi" : "DSH"}</small>
             </div>
           </div>
         </aside>
@@ -284,7 +286,7 @@ function App() {
           <div className="header-end">
             <span className="readonly">
               <LockKeyhole />
-              只读模式
+              {runtime === "pi" ? "Pi · 只读模式" : "DSH · 逐次授权"}
             </span>
             <button title="使用说明" aria-label="使用说明" onClick={showSettings}>
               <CircleHelp />
@@ -296,7 +298,11 @@ function App() {
             <section className="welcome">
               <img src="/guide.svg" width="214" height="118" alt="" />
               <h1>今天想了解什么？</h1>
-              <p>我可以帮你梳理项目结构、阅读文件，或解答代码问题。</p>
+              <p>
+                {runtime === "pi"
+                  ? "我可以帮你梳理项目结构、阅读文件，或解答代码问题。"
+                  : "我可以搜索和阅读项目。修改文件或运行测试前，会逐次请你确认。"}
+              </p>
             </section>
           ) : (
             <div
@@ -341,6 +347,21 @@ function App() {
                 {config.notice}
                 <b>查看配置</b>
               </button>
+            )}
+            {selectedModel && selectedModel.transport !== "local" && (
+              <div className="remote-notice">
+                {selectedModel.name} ·{" "}
+                {selectedModel.transport === "unknown" ? (
+                  "旧版服务未报告传输协议，请确认是否使用了明文 HTTP。"
+                ) : (
+                  <>
+                    远程模型将收到对话和工具结果。
+                    {selectedModel.transport === "http"
+                      ? "使用明文 HTTP，密钥和内容可能被读取。"
+                      : "使用 HTTPS。"}
+                  </>
+                )}
+              </div>
             )}
             <div className="composer">
               <textarea
@@ -467,8 +488,10 @@ function App() {
           )}
           <h3>工作目录与隐私</h3>
           <p>
-            Pi
-            仅可列出目录和读取文本。对话和执行记录保存在本机。选择远程模型时，消息及工具结果会发送给该服务。请使用不含敏感数据的工作目录。
+            Pi 仅可列出目录和读取文本。DSH
+            默认可查找、检索和读取文本，修改文件和运行前台测试需逐次授权。测试只读项目副本，忽略隐藏路径、依赖目录和超过
+            32 KiB
+            的文件。对话和执行记录保存在本机。选择远程模型时，消息及工具结果会发送给该服务。请使用不含敏感数据的工作目录。
           </p>
           <button
             className="refresh"

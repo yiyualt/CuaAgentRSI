@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import Markdown from "react-markdown";
 import gfm from "remark-gfm";
+import { ApprovalCard, type Approval } from "./Approval.js";
 import { busy, eventSchema, type RunEvent, type Status, type Start } from "../shared/protocol.js";
 
 const labels: Record<Status, string> = {
@@ -22,7 +23,8 @@ const labels: Record<Status, string> = {
   completed: "已完成",
   failed: "执行失败",
 };
-type Tool = Extract<RunEvent, { type: "tool.started" }> & {
+type Tool = Extract<RunEvent, { type: "tool.started" | "tool.requested" }> & {
+  approval?: Approval;
   result?: Extract<RunEvent, { type: "tool.finished" }>;
 };
 type Part = Tool | { type: "text"; messageId: string; text: string };
@@ -36,13 +38,38 @@ function reduceEvent(view: View, event: RunEvent): View {
       return { ...view, status: "stopping" };
     case "run.finished":
       return { ...view, status: event.status, end: event.at, error: event.error };
-    case "tool.started":
+    case "tool.requested":
       return { ...view, parts: [...view.parts, event] };
+    case "tool.started":
+      if (!view.parts.some((p) => p.type === "tool.requested" && p.callId === event.callId))
+        return { ...view, parts: [...view.parts, event] };
+      return {
+        ...view,
+        parts: view.parts.map((p) =>
+          p.type === "tool.requested" && p.callId === event.callId ? { ...p, ...event } : p,
+        ),
+      };
+    case "approval.requested":
+      return {
+        ...view,
+        parts: view.parts.map((p) =>
+          p.type !== "text" && p.callId === event.callId ? { ...p, approval: event } : p,
+        ),
+      };
+    case "approval.resolved":
+      return {
+        ...view,
+        parts: view.parts.map((p) =>
+          p.type !== "text" && p.approval?.approvalId === event.approvalId
+            ? { ...p, approval: { ...p.approval, decision: event.decision } }
+            : p,
+        ),
+      };
     case "tool.finished":
       return {
         ...view,
         parts: view.parts.map((p) =>
-          p.type === "tool.started" && p.callId === event.callId && !p.result ? { ...p, result: event } : p,
+          p.type !== "text" && p.callId === event.callId && !p.result ? { ...p, result: event } : p,
         ),
       };
     default: {
@@ -56,36 +83,54 @@ function reduceEvent(view: View, event: RunEvent): View {
   }
 }
 
+const toolLabels: Record<string, string> = {
+  read_text: "读取文件",
+  list_workspace: "查看目录",
+  glob: "查找文件",
+  grep: "检索内容",
+  read: "读取文件",
+  write: "写入文件",
+  edit: "编辑文件",
+  bash: "运行命令",
+};
 function ToolCard({ part, active }: { part: Tool; active: boolean }) {
-  const read = part.name === "read_text";
+  const read = ["read_text", "read"].includes(part.name);
   return (
-    <details className="tool">
-      <summary>
-        {read ? <FileText /> : <FolderOpen />}
-        <span>{read ? "读取文件" : "查看目录"}</span>
-        <code>{part.path}</code>
-        {part.result ? (
-          part.result.ok ? (
-            <Check className="success" />
-          ) : (
-            <AlertCircle className="danger" />
-          )
-        ) : active ? (
-          <LoaderCircle className="spin" />
-        ) : (
-          "已中断"
-        )}
-        <ChevronRight className="chev" />
-      </summary>
-      {part.result && (
-        <>
-          <small>
-            {part.name} · {part.result.ok ? "已完成" : "调用失败"} · {Math.round(part.result.durationMs)} ms
-          </small>
-          <pre>{part.result.summary}</pre>
-        </>
+    <>
+      {part.approval && <ApprovalCard item={part.approval} active={active} />}
+      {(!part.approval || part.approval.decision || part.result) && (
+        <details className="tool">
+          <summary>
+            {read ? <FileText /> : <FolderOpen />}
+            <span>{toolLabels[part.name] ?? part.name}</span>
+            <code>{part.type === "tool.started" ? part.path : part.result ? "未执行" : "待执行"}</code>
+            {part.result ? (
+              part.result.ok ? (
+                <Check className="success" />
+              ) : (
+                <AlertCircle className="danger" />
+              )
+            ) : active ? (
+              <LoaderCircle className="spin" />
+            ) : (
+              "已中断"
+            )}
+            <ChevronRight className="chev" />
+          </summary>
+          {part.result && (
+            <>
+              <small>
+                {part.name} ·{" "}
+                {part.type === "tool.requested" ? "未执行" : part.result.ok ? "已完成" : "调用失败"} ·{" "}
+                {Math.round(part.result.durationMs)} ms
+                {typeof part.result.exitCode === "number" && " · 退出码 " + part.result.exitCode}
+              </small>
+              <pre>{part.result.summary}</pre>
+            </>
+          )}
+        </details>
       )}
-    </details>
+    </>
   );
 }
 
@@ -159,7 +204,9 @@ export function RunView({
       <div className="assistant-label">
         <img width="25" height="25" src="/mark.svg" alt="" />
         CuaAgentRSI
-        <span>{start.modelId}</span>
+        <span>
+          {start.runtime.id === "pi" ? "Pi" : "DSH"} {start.runtime.version} · {start.modelId}
+        </span>
       </div>
       <div className="response">
         {parts.map((part) =>
@@ -226,8 +273,10 @@ export function RunView({
           <dl>
             <dt>模型</dt>
             <dd>{start.model}</dd>
-            <dt>Pi SDK</dt>
-            <dd>{start.piVersion}</dd>
+            <dt>Agent</dt>
+            <dd>
+              {start.runtime.id === "pi" ? "Pi" : "DSH"} {start.runtime.version}
+            </dd>
             <dt>权限</dt>
             <dd>{start.tools.join(" · ")}</dd>
             <dt>开始</dt>

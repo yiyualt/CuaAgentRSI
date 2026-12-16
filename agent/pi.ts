@@ -11,22 +11,10 @@ import {
   type ResourceLoader,
   type AgentSessionEvent,
 } from "@earendil-works/pi-coding-agent";
-import type { AgentUpdate } from "../shared/protocol.js";
+import type { Endpoint, Execute } from "./runtime.js";
 import { workspaceTools, toolNames } from "./tools.js";
 
 export { VERSION as piVersion, toolNames };
-
-export interface Endpoint {
-  id: string;
-  model: string;
-  name: string;
-  baseUrl: string;
-  apiKeyEnv?: string;
-  contextWindow: number;
-  maxTokens: number;
-  deepseekThinking?: boolean;
-  timeoutSec?: number;
-}
 
 function resources(): ResourceLoader {
   const runtime = createExtensionRuntime();
@@ -110,14 +98,6 @@ function history(root: string, dir: string) {
   return SessionManager.open(path, dir);
 }
 
-export type Execute = (input: {
-  sessionId: string;
-  model: Endpoint;
-  text: string;
-  signal: AbortSignal;
-  emit: (update: AgentUpdate) => void;
-}) => Promise<void>;
-
 export function piExecutor(root: string, data: string, runtime: ModelRuntime): Execute {
   return async ({ sessionId, model: endpoint, text, signal, emit }) => {
     const model = runtime.getModel("tiny-" + endpoint.id, endpoint.model);
@@ -140,7 +120,10 @@ export function piExecutor(root: string, data: string, runtime: ModelRuntime): E
       sessionManager: manager,
       resourceLoader: resources(),
       settingsManager: SettingsManager.inMemory({
-        retry: { enabled: false, provider: { maxRetries: 0, timeoutMs: (endpoint.timeoutSec ?? 120) * 1000 } },
+        retry: {
+          enabled: false,
+          provider: { maxRetries: 0, timeoutMs: (endpoint.timeoutSec ?? 120) * 1000 },
+        },
         compaction: { enabled: false },
       }),
       noTools: "builtin",

@@ -1,8 +1,12 @@
 # FE-016　DSH 接入方案
 
-**评审稿 · 尚未实施**　2026-12-16
+**方案已通过 · [实施及验收记录](acceptance.md) · 默认切换待评审**　2026-12-17
 
 [需求规格](spec.md) · [实施任务](tasks.md) · [V0 方案](../plan.md)
+
+## 实施说明
+
+本版将 SDK 运行时放在 [agent/01Dsh](../agent/01Dsh/)，入口见 [agent/runtime.ts](../agent/runtime.ts)。会话映射使用同一 UUID 和独立目录，恢复时核对身份及工作目录。Fastify 处理网页请求，临时模型代理使用 Node HTTP 监听随机回环端口。授权状态由 [server/approvals.ts](../server/approvals.ts) 管理。前台命令限制、原生工具验证和两条路由的结果见[验收记录](acceptance.md)。以下保留评审时的设计。
 
 ## 方案摘要
 

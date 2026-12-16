@@ -15,9 +15,29 @@ export const cursor = z
   .regex(/^(0|[1-9]\d*)$/)
   .transform(Number)
   .pipe(z.int().nonnegative());
+export const runtimeId = z.enum(["pi", "dsh"]);
+export type RuntimeId = z.infer<typeof runtimeId>;
+export const choice = z.strictObject({ decision: z.enum(["allow-once", "reject"]) });
+const previewInfo = { callId: z.string(), name: z.string(), path: z.string(), workspace: z.string() };
+export const preview = z.union([
+  z.object({ ...previewInfo, command: z.string() }),
+  z.object({
+    ...previewInfo,
+    before: z.string().nullable(),
+    after: z.string(),
+    stamp: z.string().nullable(),
+  }),
+]);
 export const catalog = z.object({
+  defaultRuntime: runtimeId.default("pi"),
   workspace: z.string(),
-  models: z.array(z.object({ modelId: alias, name: z.string() })),
+  models: z.array(
+    z.object({
+      modelId: alias,
+      name: z.string(),
+      transport: z.enum(["local", "https", "http", "unknown"]).default("unknown"),
+    }),
+  ),
   defaultModel: alias.nullable(),
   notice: z.string().optional(),
 });
@@ -25,6 +45,7 @@ export const runStatus = z.enum(["running", "stopping", "completed", "failed", "
 export type Status = z.infer<typeof runStatus>;
 export const busy = (status: Status) => status === "running" || status === "stopping";
 export const sessionInfo = z.object({
+  runtime: runtimeId.default("pi"),
   sessionId: id,
   title: z.string(),
   updatedAt: z.string(),
@@ -44,16 +65,26 @@ export type RunRequest = z.infer<typeof runRequest>;
 const metadata = { runId: id, sessionId: id, seq: z.int().positive(), at: z.string() };
 const message = { ...metadata, messageId: z.string(), text: z.string() };
 const tool = { ...metadata, callId: z.string(), name: z.string() };
-export const eventSchema = z.discriminatedUnion("type", [
+const approval = { ...tool, approvalId: id, path: z.string() };
+const currentEvent = z.discriminatedUnion("type", [
   runRequest.extend({
     ...metadata,
     type: z.literal("run.started"),
     model: z.string(),
-    piVersion: z.string(),
+    schemaVersion: z.literal(2),
+    runtime: z.object({ id: runtimeId, version: z.string() }),
+    policyVersion: z.string(),
     tools: z.array(z.string()),
   }),
   z.object({ ...message, type: z.literal("text.delta") }),
   z.object({ ...message, type: z.literal("text.final") }),
+  z.object({ ...tool, type: z.literal("tool.requested") }),
+  z.object({ ...approval, type: z.literal("approval.requested"), expiresAt: z.string() }),
+  z.object({
+    ...approval,
+    type: z.literal("approval.resolved"),
+    decision: z.enum(["allow-once", "reject", "expired", "cancelled", "stale"]),
+  }),
   z.object({ ...tool, type: z.literal("tool.started"), path: z.string() }),
   z.object({
     ...tool,
@@ -61,6 +92,7 @@ export const eventSchema = z.discriminatedUnion("type", [
     ok: z.boolean(),
     summary: z.string(),
     durationMs: z.number(),
+    exitCode: z.int().nullable().optional(),
   }),
   z.object({ ...metadata, type: z.literal("run.stopping") }),
   z.object({
@@ -70,6 +102,20 @@ export const eventSchema = z.discriminatedUnion("type", [
     error: z.string().optional(),
   }),
 ]);
+export const eventSchema = z.preprocess((raw) => {
+  if (
+    !raw ||
+    typeof raw !== "object" ||
+    !("type" in raw) ||
+    raw.type !== "run.started" ||
+    !("piVersion" in raw) ||
+    "runtime" in raw ||
+    "schemaVersion" in raw
+  )
+    return raw;
+  const { piVersion, ...rest } = raw;
+  return { ...rest, schemaVersion: 2, runtime: { id: "pi", version: piVersion }, policyVersion: "v0" };
+}, currentEvent);
 export type RunEvent = z.infer<typeof eventSchema>;
 export type Start = Extract<RunEvent, { type: "run.started" }>;
 type Payload<T> = T extends RunEvent ? Omit<T, keyof typeof metadata> : never;

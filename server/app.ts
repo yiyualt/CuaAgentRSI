@@ -4,8 +4,9 @@ import { Readable } from "node:stream";
 import Fastify from "fastify";
 import fastifyStatic from "@fastify/static";
 import { ZodError } from "zod";
-import { createRuntime, piExecutor, type Execute } from "../agent/pi.js";
-import { busy, cursor, id, runRequest, type RunEvent } from "../shared/protocol.js";
+import { createRuntime, piExecutor } from "../agent/pi.js";
+import type { Execute } from "../agent/runtime.js";
+import { busy, choice, cursor, id, runRequest, type RunEvent } from "../shared/protocol.js";
 import { ApiFailure, Conversations, type Run } from "./runs.js";
 import type { Configuration } from "./config.js";
 
@@ -100,6 +101,24 @@ export async function createApp(
   app.post<{ Params: { runId: string } }>("/api/runs/:runId/abort", async (req) =>
     store.run(id.parse(req.params.runId)).abort(),
   );
+  app.route<{ Params: { runId: string; approvalId: string } }>({
+    method: ["GET", "POST"],
+    url: "/api/runs/:runId/approvals/:approvalId",
+    async handler(req) {
+      const run = store.run(id.parse(req.params.runId));
+      const approvalId = id.parse(req.params.approvalId);
+      const decision = req.method === "POST" ? choice.parse(req.body).decision : undefined;
+      const result = run.approvals.access(approvalId, decision);
+      if (result.status === 200) return result.preview ?? { decision: result.decision };
+      if (result.status === 409) throw new ApiFailure(409, "decided", "另一页面已提交不同决定。");
+      if (
+        result.status === 410 ||
+        run.events.some((e) => e.type === "approval.requested" && e.approvalId === approvalId)
+      )
+        throw new ApiFailure(410, "expired", "授权已失效，请重新发起操作。");
+      throw new ApiFailure(404, "unknown_approval", "找不到该授权请求。");
+    },
+  });
   app.get<{ Params: { runId: string }; Querystring: { after?: string } }>(
     "/api/runs/:runId/events",
     async (req, reply) => {
