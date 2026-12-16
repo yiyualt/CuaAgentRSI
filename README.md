@@ -114,4 +114,9 @@ npm audit
 
 `npm run verify` 依次执行类型检查、生产构建、Node 测试和 Playwright 浏览器测试。自动测试使用真实 Pi SDK 与可控的本机测试服务，独立于个人模型配置。真实模型验收结果见 [V0 验收记录](acceptance.md)。
 
-设计文件依次为 [需求规格](spec.md)、[技术方案](plan.md) 和 [实施任务](task.md)。
+## 设计与评审
+
+| 范围 | 状态 | 需求规格 | 技术方案 | 实施任务 |
+| --- | --- | --- | --- | --- |
+| V0 · Pi Agent 与 Web 服务 | 已实现 | [spec.md](spec.md) | [plan.md](plan.md) | [task.md](task.md) |
+| FE-016 · 生产级 Agent 与原生工具 | 方案待评审 | [spec.md](016-production-agent/spec.md) | [plan.md](016-production-agent/plan.md) | [tasks.md](016-production-agent/tasks.md) |
