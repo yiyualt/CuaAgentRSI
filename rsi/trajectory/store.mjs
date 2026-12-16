@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import { analyze } from "./analysis.mjs";
-import { schemaVersion } from "./schema.mjs";
+import { abnormalStates, schemaVersion } from "./schema.mjs";
 
 function privatePath(home, readOnly) {
   const dir = join(home, "rsi"),
@@ -105,7 +105,10 @@ export function openStore(home, { readOnly = false } = {}) {
       clauses.push("session=?");
       args.push(sessionId);
     }
-    if (status) {
+    if (status === "abnormal") {
+      clauses.push("status IN (SELECT value FROM json_each(?))");
+      args.push(JSON.stringify(abnormalStates));
+    } else if (status) {
       clauses.push("status=?");
       args.push(status);
     }

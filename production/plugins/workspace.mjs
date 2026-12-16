@@ -7,6 +7,7 @@ import {
   lstatSync,
   mkdirSync,
   openSync,
+  opendirSync,
   readFileSync,
   readdirSync,
   realpathSync,
@@ -65,7 +66,55 @@ function inspect(root, path) {
   }
 }
 
-// Only eligible regular text files ever reach DSH or a command's read-only view.
+// Validate the requested scope without touching the desktop before approval.
+function desktopName(part) {
+  return (
+    safe(part) &&
+    !/^(?:~\$|vendor$|login\.url$|(?:passwords?|tokens?|api[_-]?keys?)(?:\.|$))|[\p{Cf}\p{Zl}\p{Zp}]/iu.test(
+      part,
+    )
+  );
+}
+export function desktopPath({ operation, path }) {
+  check(operation === "list" || operation === "read");
+  if (operation === "list" && path === ".") return path;
+  const name = relative(path);
+  check(name.split("/").every(desktopName));
+  return name;
+}
+
+export function readDesktop(root, args, excluded = []) {
+  const path = desktopPath(args);
+  const target = join(root, path);
+  // On case-insensitive volumes another spelling can refer to the same data directory.
+  const key = (file) => file.normalize("NFC").toLowerCase();
+  const blocked = excluded.map(key);
+  const allowed = (file) => !blocked.some((dir) => key(file) === dir || key(file).startsWith(dir + "/"));
+  check(allowed(target) && realpathSync(target) === target);
+  if (args.operation === "read") {
+    const { body } = inspect(root, path);
+    check(body !== null);
+    return body;
+  }
+  const entries = [];
+  const dir = opendirSync(target);
+  let remaining = limit;
+  try {
+    for (let entry; (entry = dir.readSync());) {
+      if (!desktopName(entry.name) || !allowed(join(target, entry.name))) continue;
+      if (!entry.isFile() && !entry.isDirectory()) continue;
+      const name = entry.name + (entry.isDirectory() ? "/" : "");
+      if (entries.length === 200 || (remaining -= Buffer.byteLength(name) + 1) < 0)
+        return entries.join("\n") + "\n（列表已截断）";
+      entries.push(name);
+    }
+    return entries.join("\n") || "（没有可列出的条目）";
+  } finally {
+    dir.closeSync();
+  }
+}
+
+// Only eligible regular text files reach the command's read-only view.
 export function snapshot(root, view, excluded = [], fresh = false) {
   check(realpathSync(root) === root && !excluded.some((dir) => root === dir || root.startsWith(dir + "/")));
   if (!fresh) rmSync(view, { recursive: true, force: true });

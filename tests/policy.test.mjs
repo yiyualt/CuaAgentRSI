@@ -1,5 +1,7 @@
 import { install, lifetime } from "../production/plugins/guard.mjs";
 import { test } from "node:test";
+import https from "node:https";
+import { Readable } from "node:stream";
 import assert from "node:assert/strict";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -14,7 +16,8 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { snapshot } from "../production/plugins/workspace.mjs";
+import { desktopPath, readDesktop, snapshot } from "../production/plugins/workspace.mjs";
+import { fetchPage, permitted, webUrl } from "../production/plugins/web-fetch.mjs";
 import { models } from "../production/configs/models.mjs";
 import { providers } from "../production/plugins/provider.mjs";
 import { restrict } from "../production/plugins/gateway.mjs";
@@ -66,6 +69,104 @@ test("真实路径只排除受管 vendor，保留其他同名目录，拒绝链�
   assert.throws(() => prepare("glob", { pattern: "../*" }));
   assert.throws(() => snapshot(vendor, view, [vendor]));
   assert.equal(readFileSync(outside, "utf8"), "private");
+});
+test("按次读取桌面仅返回一级名称或一个文本，限制敏感路径、链接和大小", (t) => {
+  const { dir, root } = sample(t);
+  const data = join(root, "01Data");
+  const docs = join(root, "02资料");
+  mkdirSync(data);
+  mkdirSync(docs);
+  writeFileSync(join(data, "session.txt"), "private");
+  writeFileSync(join(docs, "说明.txt"), "样本");
+  for (const name of [".env", "config.local.json", "id_rsa", "login.url", "token.txt"])
+    writeFileSync(join(root, name), "secret");
+  const read = (path, operation = "read") => readDesktop(root, { operation, path }, [data]);
+  assert.equal(read(".", "list"), "02资料/");
+  assert.equal(read("02资料", "list"), "说明.txt");
+  assert.equal(read("02资料/说明.txt"), "样本");
+  assert.throws(() => desktopPath({ operation: "write", path: "note" }));
+  const outside = join(dir, "outside");
+  writeFileSync(outside, "private");
+  symlinkSync(dir, join(root, "redirect"));
+  linkSync(outside, join(root, "link"));
+  writeFileSync(join(root, "binary"), Buffer.from([0]));
+  writeFileSync(join(root, "large"), "a".repeat(32769));
+  for (const path of [
+    "../outside",
+    outside,
+    ".env",
+    "config.local.json",
+    "01data/session.txt",
+    "01Data/session.txt",
+    "redirect/outside",
+    "link",
+    "large",
+    "binary",
+    "redirect\nfile",
+    "vendor/README.md",
+  ])
+    assert.throws(() => read(path));
+  assert.throws(() => read("redirect", "list"));
+  assert.equal(readFileSync(outside, "utf8"), "private");
+});
+test("网页限制协议、目标域名、凭据和实际连接地址", () => {
+  for (const url of [
+    "http://example.com",
+    "https://localhost",
+    "https://api.local",
+    "https://127.0.0.1/",
+    "https://[::1]",
+    "https://2130706433",
+    "https://u:p@example.com",
+    "https://example.com:8443",
+    "file:///etc/hosts",
+    "https://example.com/\n",
+    "https://example.com/" + "a".repeat(2048),
+  ])
+    assert.throws(() => webUrl(url));
+  assert.equal(webUrl("https://example.com/测试").pathname, "/%E6%B5%8B%E8%AF%95");
+  for (const ip of [
+    "127.0.0.1",
+    "10.0.1.1",
+    "169.254.169.254",
+    "192.168.1.1",
+    "172.20.1.2",
+    "100.64.0.1",
+    "::ffff:127.0.0.1",
+    "224.0.0.1",
+    "0.0.0.0",
+  ])
+    assert.equal(permitted(ip, true), false);
+  assert.equal(permitted("198.18.1.1"), false);
+  assert.equal(permitted("198.18.1.1", true), true);
+  assert.equal(permitted("93.184.216.34"), true);
+});
+test("网页只发一次匿名请求，限制响应大小，拒绝跳转和非文本", async (t) => {
+  const url = "https://example.com/";
+  const responses = [
+    [200, "text/html", "<title>Test</title>"],
+    [200, "application/json", "a".repeat(300000)],
+    [302, "text/plain", ""],
+    [200, "image/jpeg", "binary"],
+  ];
+  const get = t.mock.method(https, "get", (target, options, callback) => {
+    assert.equal(target.href, url);
+    assert.equal(options.agent, false);
+    assert.equal(typeof options.lookup, "function");
+    assert.deepEqual(Object.keys(options.headers).sort(), ["Accept-Encoding", "User-Agent"]);
+    const [statusCode, type, body] = responses.shift();
+    const response = Readable.from([Buffer.from(body)]);
+    response.statusCode = statusCode;
+    response.headers = { "content-type": type, location: "https://another.example/" };
+    callback(response);
+    return response;
+  });
+  assert.equal((await fetchPage({ url })).body.kind, "html");
+  const long = await fetchPage({ url });
+  assert.ok(long.truncated && long.body.content.length === 256 * 1024);
+  await assert.rejects(fetchPage({ url }), /重定向/);
+  await assert.rejects(fetchPage({ url }), /文本/);
+  assert.equal(get.mock.callCount(), 4);
 });
 test("文件内容与预览不同、审批期间变更和旧决定均不能写回", (t) => {
   const { root, view } = sample(t);

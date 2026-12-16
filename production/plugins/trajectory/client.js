@@ -2,10 +2,14 @@ window.__ModuleLoader__.load({
   id: "cua-rsi-trajectory",
   factory(require) {
     const { createElement: h, useState, useEffect } = require("react");
-    const labels = {
+    const groups = {
       running: "运行中",
       completed: "已结束",
       aborted: "已取消",
+      abnormal: "异常",
+    };
+    const labels = {
+      ...groups,
       blocked: "被阻止",
       error: "执行失败",
       "max-tokens": "达到输出上限",
@@ -32,7 +36,7 @@ window.__ModuleLoader__.load({
       color:var(--dsw-alias-label-primary,inherit);font-size:14px;line-height:1.55;font-variant-numeric:tabular-nums;
       --muted:var(--dsw-alias-label-secondary,#68717e);--edge:color-mix(in srgb,currentColor 12%,transparent);
       --soft:color-mix(in srgb,currentColor 4%,transparent);--accent:var(--dsw-alias-state-business-primary,#416be1)}
-    .cua-rsi section{max-width:1080px;margin:auto;padding:40px clamp(18px,4vw,58px) 64px}
+    .cua-rsi section{max-width:1080px;margin:auto;padding:32px clamp(16px,4vw,52px) 64px;container-type:inline-size}
     .cua-rsi :is(h1,h2,p){margin:0}.cua-rsi h1{font-size:24px;font-weight:650;letter-spacing:-.025em}
     .cua-rsi h2{font-size:16px;font-weight:600;margin:24px 0 12px}
     .cua-rsi .muted,.cua-rsi small{color:var(--muted);font-size:13px}
@@ -44,11 +48,21 @@ window.__ModuleLoader__.load({
     .cua-rsi button:hover,.cua-rsi select:hover,.cua-rsi summary:hover{background:var(--soft)}
     .cua-rsi button:disabled{opacity:.4;cursor:default}
     .cua-rsi :is(button,select,summary):focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+    .cua-rsi .toolbar{display:grid;grid-template-columns:1fr auto auto;align-items:center;gap:10px;margin-bottom:18px}
+    .cua-rsi .filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:302px;gap:10px}
+    .cua-rsi .toolbar :is(button,select){height:36px;box-sizing:border-box;line-height:20px}
+    .cua-rsi .filters label{position:relative;min-width:0}
+    .cua-rsi .filters select{display:block;appearance:none;width:100%;padding:0 30px 0 12px;text-overflow:ellipsis}
+    .cua-rsi .filters label:after{content:"";position:absolute;right:14px;top:50%;width:7px;height:7px;
+      border:solid var(--muted);border-width:0 1.5px 1.5px 0;transform:translateY(-70%) rotate(45deg);pointer-events:none}
+    @container(max-width:530px){
+      .cua-rsi .toolbar{grid-template-columns:1fr auto;margin-bottom:12px}
+      .cua-rsi .filters{grid-row:2;grid-column:1/-1;width:100%}}
     .cua-rsi .link{border:0;color:var(--accent);padding:3px 5px;font-weight:500}
     .cua-rsi .pill{display:inline-flex;align-items:center;white-space:nowrap;gap:7px;font-size:13px}
     .cua-rsi .pill:before{content:"";width:7px;height:7px;border-radius:50%;background:var(--muted)}
     .cua-rsi .pill.completed:before{background:#16a280}.cua-rsi .pill.running:before{background:var(--accent)}
-    .cua-rsi :is(.pill.error,.pill.interrupted,.pill.aborted):before{background:#d88631}
+    .cua-rsi .pill.abnormal:before{background:#d88631}
     .cua-rsi .list{overflow:auto;border-block:1px solid var(--edge)}
     .cua-rsi table{width:100%;border-collapse:collapse;font-size:13px;text-align:left;white-space:nowrap}
     .cua-rsi :is(td,th){padding:14px 9px;border-bottom:1px solid var(--edge);vertical-align:middle;text-align:left}
@@ -80,11 +94,13 @@ window.__ModuleLoader__.load({
     const time = (n) => (n == null ? "未知" : n < 1000 ? n + " ms" : +(n / 1000).toFixed(2) + " 秒");
     const date = (n) => new Date(n).toLocaleString("zh-CN", { hour12: false });
     const session = (id) => id.replace(/^session-/, "").slice(0, 8);
-    function status(s) {
+    function status(s, detailed = false) {
+      const group = Object.hasOwn(groups, s.status) ? s.status : "abnormal";
+      const reason = s.userStopped ? "用户停止" : labels[s.status];
       return h(
         "span",
-        { className: "pill " + s.status },
-        s.userStopped ? "用户停止" : labels[s.status],
+        { className: "pill " + group, title: reason },
+        detailed ? reason : groups[group],
         s.incomplete ? " · 记录不完整" : "",
       );
     }
@@ -255,7 +271,7 @@ window.__ModuleLoader__.load({
       const stat = (title, value) => box("", hint(title), h("b", null, value));
       return box(
         "",
-        box("row spread", h("h1", null, "第 " + s.turn + " 轮"), status(s)),
+        box("row spread", h("h1", null, "第 " + s.turn + " 轮"), status(s, true)),
         box(
           "row",
           hint(date(s.startedAt), " · 会话 ", session(s.sessionId)),
@@ -286,10 +302,14 @@ window.__ModuleLoader__.load({
     }
     function select(title, value, options, set) {
       return h(
-        "select",
-        { "aria-label": title, value, onChange: (e) => set(e.target.value) },
-        h("option", { value: "" }, title),
-        Object.entries(options).map(([id, name]) => h("option", { value: id, key: id }, name)),
+        "label",
+        null,
+        h(
+          "select",
+          { "aria-label": title, value, onChange: (e) => set(e.target.value) },
+          h("option", { value: "" }, title),
+          Object.entries(options).map(([id, name]) => h("option", { value: id, key: id }, name)),
+        ),
       );
     }
     function Page({ openSession }) {
@@ -341,19 +361,20 @@ window.__ModuleLoader__.load({
           go([]);
         };
       }
+      const filters = () =>
+        box(
+          "filters",
+          select(
+            "全部会话",
+            filter.sessionId ?? "",
+            Object.fromEntries((result.data?.sessionIds ?? []).map((id) => [id, "会话 " + session(id)])),
+            update("sessionId"),
+          ),
+          select("全部状态", filter.status ?? "", groups, update("status")),
+        );
       const pageList = () =>
         box(
           "",
-          box(
-            "row bar",
-            select(
-              "全部会话",
-              filter.sessionId ?? "",
-              Object.fromEntries(data.sessionIds.map((id) => [id, "会话 " + session(id)])),
-              update("sessionId"),
-            ),
-            select("全部状态", filter.status ?? "", labels, update("status")),
-          ),
           !data.items.length
             ? box(
                 "empty muted",
@@ -415,10 +436,11 @@ window.__ModuleLoader__.load({
         h("style", null, css),
         h(
           "section",
-          { key: path },
+          { key: id },
           box(
-            "row spread",
+            id ? "row spread" : "toolbar",
             id ? btn("← 执行轨迹", () => choose(""), { className: "link" }) : h("h1", null, "执行轨迹"),
+            !id && filters(),
             btn("刷新", () => reload((n) => n + 1)),
           ),
           id && box("bar"),

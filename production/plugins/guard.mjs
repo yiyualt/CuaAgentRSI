@@ -2,13 +2,24 @@ import { writeFileSync, rmSync } from "node:fs";
 import { restrict } from "./gateway.mjs";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import { check, digest, snapshot } from "./workspace.mjs";
+import { check, desktopPath, digest, snapshot } from "./workspace.mjs";
+import { fetchPage, webUrl } from "./web-fetch.mjs";
 
 export const name = "cua-guard";
-export const inject = ["tools", "fs", "sandbox", "approval", "typertGateway", "connection", "sessionQuery"];
+export const inject = [
+  "tools",
+  "fs",
+  "sandbox",
+  "approval",
+  "typertGateway",
+  "connection",
+  "sessionQuery",
+  "web",
+];
 export const lifetime = 300000;
 export function describe(root, action) {
   const preview = action.preview;
+  if (preview.access) return preview.access + "\n仅本次有效，结果将发送给当前模型。";
   const header = "仅允许本次操作，五分钟内有效。目录 " + root + "\n";
   if (preview.command) return header + "命令 " + preview.command;
   return (
@@ -26,8 +37,17 @@ export function apply(ctx) {
   restrict(ctx.typertGateway);
   process.once("disconnect", () => process.exit(1));
   const root = process.env.CUA_ROOT;
-  const prepare = snapshot(root, process.cwd(), [process.env.CUA_VENDOR], true);
-  install(ctx, root, prepare);
+  ctx.web.registerFetchProvider({ id: "cua-https", available: () => true, fetch: fetchPage });
+  const workspace = snapshot(root, process.cwd(), [process.env.CUA_VENDOR], true);
+  install(ctx, root, (name, args) => {
+    if (name === "web_fetch") return { preview: { access: "访问网页 " + webUrl(args.url).href } };
+    if (name === "desktop_read") {
+      const path = desktopPath(args);
+      const action = args.operation === "list" ? "列出目录中的名称" : "读取文本文件";
+      return { preview: { access: action + " · 桌面" + (path === "." ? "" : "/" + path) } };
+    }
+    return workspace(name, args);
+  });
   process.send?.({ type: "policy-ready" });
 }
 
@@ -115,7 +135,7 @@ export function install(ctx, root, prepare) {
       if (action.preview) check(call.authorized && Date.now() < call.until);
       exec.signal?.throwIfAborted();
       action.verify?.();
-      if (action.preview)
+      if (action.preview && !action.preview.access)
         writeFileSync(marker(exec.agent.session, exec.callId), exec.name, { mode: 0o600, flag: "wx" });
       if (action.commit) grants.add(exec);
       try {

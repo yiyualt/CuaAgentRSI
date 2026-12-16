@@ -2,6 +2,7 @@ import { createServer } from "node:http";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { check } from "./workspace.mjs";
+import { toolNames } from "../configs/web.mjs";
 
 // Only the launcher sees upstream credentials. DSH owns model selection,
 // history, tool execution and browser transport. This adapter speaks SSE only.
@@ -30,7 +31,7 @@ export async function providers(entries, home, signal) {
           tools
             .map((t) => t.function.name)
             .sort()
-            .join(",") === "bash,edit,glob,grep,read,write",
+            .join(",") === toolNames.join(","),
       );
       for (const { function: fn } of tools) {
         for (const key of [
@@ -46,6 +47,9 @@ export async function providers(entries, home, signal) {
           fn.description =
             "Approved read-only foreground command. Use npm test, npm run test, node --test, node --version or pwd. Include a description.";
         if (fn.name === "read") fn.description = "Read UTF-8 text using only a relative file_path.";
+        if (fn.name === "web_fetch")
+          fn.description =
+            "Fetch one public HTTPS URL with one-time approval. No redirects, credentials or local addresses.";
       }
       const body = { model: id, stream, messages, tools, max_tokens: model.maxTokens };
       if (model.includeUsage) body.stream_options = { include_usage: true };

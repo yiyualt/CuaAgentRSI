@@ -1,16 +1,8 @@
 import { createHash } from "node:crypto";
 
 export const schemaVersion = 1;
-export const states = [
-  "running",
-  "completed",
-  "aborted",
-  "blocked",
-  "error",
-  "max-tokens",
-  "interrupted",
-  "unknown",
-];
+export const abnormalStates = ["blocked", "error", "max-tokens", "interrupted", "unknown"];
+export const states = ["running", "completed", "aborted", ...abnormalStates];
 export const fingerprint = (value) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
 export const count = (n) => Number.isSafeInteger(n) && n >= 0;
 

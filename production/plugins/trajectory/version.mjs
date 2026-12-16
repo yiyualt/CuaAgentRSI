@@ -39,7 +39,7 @@ export function productVersion(root, pin, persona) {
   } catch {
     /* A source archive may have no Git history. */
   }
-  const policies = ["workspace", "gateway", "sandbox", "guard"].map(
+  const policies = ["workspace", "gateway", "sandbox", "guard", "desktop", "web-fetch"].map(
     (v) => "production/plugins/" + v + ".mjs",
   );
   const version = {

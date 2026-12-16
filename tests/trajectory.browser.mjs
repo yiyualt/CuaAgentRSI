@@ -191,6 +191,31 @@ test("RSI 分页、原生工具、多步用量、异常中断、禁用和故障�
   await page.getByText("RSI", { exact: true }).click();
   const panel = page.locator(".cua-rsi");
   await panel.getByText("第 16 轮", { exact: true }).waitFor();
+  const toolbar = panel.locator(".toolbar");
+  assert.deepEqual(await panel.getByLabel("全部状态").locator("option").allTextContents(), [
+    "全部状态",
+    "运行中",
+    "已结束",
+    "已取消",
+    "异常",
+  ]);
+  for (const width of [720, 320]) {
+    await panel.evaluate((el, size) => (el.style.width = size + "px"), width);
+    const [heading, sessions, status, refresh] = await Promise.all(
+      ["h1", "label:first-child select", "label:last-child select", "button"].map((selector) =>
+        toolbar.locator(selector).boundingBox(),
+      ),
+    );
+    assert.equal(sessions.width, status.width);
+    assert.equal(sessions.y, status.y);
+    assert.equal(sessions.height, refresh.height);
+    assert.ok(Math.abs(heading.y - refresh.y) < 3);
+    assert.equal(sessions.y > heading.y + heading.height, width === 320);
+    assert.ok(await toolbar.evaluate((el) => el.scrollWidth <= el.clientWidth));
+  }
+  await panel.evaluate((el) => el.style.removeProperty("width"));
+  await panel.getByLabel("全部状态").selectOption("abnormal");
+  await panel.getByText("没有符合条件的轨迹").waitFor();
   await panel.getByLabel("全部状态").selectOption("aborted");
   await panel.getByText("没有符合条件的轨迹").waitFor();
   await panel.getByLabel("全部状态").selectOption("");

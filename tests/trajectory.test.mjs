@@ -353,6 +353,30 @@ test("已结束的缺口仅对照原轮次，后续关闭采集的轮次不会�
   assert.equal(after.items[0].incomplete, false);
   assert.deepEqual(await queue.query("unfinished"), []);
 });
+test("异常筛选在分页前合并终态，保留原因与原有单状态查询", async (t) => {
+  const store = writer(fixture(t));
+  t.after(() => store.close());
+  const reasons = ["error", "blocked", "max-tokens", "unknown", "interrupted"];
+  for (const [i, reason] of [...reasons, "completed", "aborted"].entries()) {
+    const { facts } = sample();
+    facts.at(-1).reason = reason;
+    await store.query("write", items(facts, { ...user, turn: i + 1 }));
+  }
+  const sessions = { listSessions: async () => [{ header }] };
+  const found = [];
+  let cursor = "";
+  do {
+    const req = new Request(
+      "http://localhost/api/cua/traces?sessionId=test&status=abnormal&limit=2" + cursor,
+    );
+    const page = await (await respond(req, false, sessions, store)).json();
+    assert.ok(page.items.length <= 2);
+    found.push(...page.items.map((s) => s.status));
+    cursor = page.next ? "&cursor=" + page.next.join(",") : "";
+  } while (cursor);
+  assert.deepEqual(found.sort(), reasons.sort());
+  assert.equal((await store.query("listTraces", { status: "blocked" })).items.length, 1);
+});
 test("只读接口限制查询范围、游标与工作区权限", async (t) => {
   const store = writer(fixture(t));
   t.after(() => store.close());

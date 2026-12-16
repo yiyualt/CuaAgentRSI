@@ -42,7 +42,7 @@ export async function respond(request, detail, sessionQuery, store) {
   const { traceId, sessionId, status, cursor, limit = "25" } = Object.fromEntries(params);
   if (detail && !uuid.test(traceId)) return bad();
   if (sessionId !== undefined && !/^[\w-]{1,128}$/.test(sessionId)) return bad();
-  if (status !== undefined && !states.includes(status)) return bad();
+  if (status !== undefined && status !== "abnormal" && !states.includes(status)) return bad();
   if (!/^[1-9]\d?$/.test(limit) || Number(limit) > 50) return bad();
   let after;
   if (cursor !== undefined) {

@@ -32,11 +32,16 @@ const visible = (page, text) => page.getByText(text, { exact: true }).last().wai
 test("原生 Web、会话、审批与侧栏插件", { timeout: 1200000 }, async (t) => {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), "01CuaBrowser-")));
   const workspace = join(dir, "project"),
+    desktop = join(dir, "01Desktop"),
+    desktopText = randomUUID(),
     data = join(dir, "data"),
     file = join(workspace, "demo.txt"),
     marker = randomUUID(),
     key = randomUUID();
   mkdirSync(workspace);
+  mkdirSync(desktop);
+  writeFileSync(join(desktop, "note.txt"), desktopText);
+  writeFileSync(join(desktop, "config.local.json"), key);
   mkdirSync(data);
   writeFileSync(file, "bad " + marker);
   writeFileSync(join(data, "legacy.json"), "legacy", { mode: 0 });
@@ -142,6 +147,7 @@ test("原生 Web、会话、审批与侧栏插件", { timeout: 1200000 }, async 
   const context = await browser.newContext({ locale: "en-US" });
   const env = {
     WORKSPACE: workspace,
+    CUA_AGENT_RSI_DESKTOP: desktop,
     CUA_AGENT_RSI_DATA: data,
     CUA_AGENT_RSI_NO_OPEN: "1",
     CUA_AGENT_RSI_PORT: "0",
@@ -186,14 +192,14 @@ test("原生 Web、会话、审批与侧栏插件", { timeout: 1200000 }, async 
   assert.equal((await traces()).items.length, 0);
   assert.equal((await fetch(origin + "/api/cua/traces")).ok, false);
   const command = (command) => ["bash", { command, description: "test" }];
-  async function issue(name, tool, decision) {
+  async function issue(name, tool, decision, target = workspace) {
     console.log("测试", name);
     action = tool;
     answer = name;
     await submit(page, name);
     if (decision) {
       await allow(page).waitFor();
-      assert.ok((await page.locator("[data-approval-key]").innerText()).includes(workspace));
+      assert.ok((await page.locator("[data-approval-key]").innerText()).includes(target));
       await decision();
     }
     await visible(page, "start-" + name);
@@ -208,10 +214,12 @@ test("原生 Web、会话、审批与侧栏插件", { timeout: 1200000 }, async 
   assert.equal(requests[0].auth, "Bearer " + key);
   assert.deepEqual(requests[0].body.tools.map((x) => x.function.name).sort(), [
     "bash",
+    "desktop_read",
     "edit",
     "glob",
     "grep",
     "read",
+    "web_fetch",
     "write",
   ]);
   assert.equal(requests[0].body.max_tokens, 1234);
@@ -294,6 +302,25 @@ test("原生 Web、会话、审批与侧栏插件", { timeout: 1200000 }, async 
   assert.equal(requests.length, before);
   assert.equal(load(draft), "created");
   assert.doesNotMatch(await issue("invalid", ["read", { file_path: ".env" }]), new RegExp(key));
+  const list = ["desktop_read", { operation: "list", path: "." }];
+  const note = ["desktop_read", { operation: "read", path: "note.txt" }];
+  assert.doesNotMatch(await issue("deny-desktop", list, reject, "列出目录中的名称"), /note.txt/);
+  const names = await issue("desktop-list", list, accept, "列出目录中的名称");
+  assert.match(names, /note.txt/);
+  assert.doesNotMatch(names, /config.local|01Desktop/);
+  assert.ok(!JSON.stringify(requests).includes(desktopText));
+  assert.ok((await issue("desktop-text", note, accept, "桌面/note.txt")).includes(desktopText));
+  assert.equal(existsSync(join(workspace, "note.txt")), false);
+  const readTrace = await traces(page, "trace?traceId=" + (await traces()).items[0].traceId);
+  assert.equal(readTrace.steps[0].tools[0].name, "desktop_read");
+  assert.equal(readTrace.steps[0].tools[0].approvals[0].outcome, "allowed-once");
+  assert.ok(!JSON.stringify(readTrace).includes(desktopText));
+  const url = "https://example.com/";
+  await issue("deny-web", ["web_fetch", { url }], reject, "访问网页 " + url);
+  const webTrace = await traces(page, "trace?traceId=" + (await traces()).items[0].traceId);
+  assert.equal(webTrace.steps[0].tools[0].name, "web_fetch");
+  assert.equal(webTrace.steps[0].tools[0].outcome, "rejected");
+  assert.ok(!JSON.stringify(webTrace).includes(url));
   await page.getByRole("button", { name: "Select model, current alpha", exact: true }).click();
   await page.getByText("Model", { exact: true }).last().click();
   await page.getByText("beta", { exact: true }).last().click();

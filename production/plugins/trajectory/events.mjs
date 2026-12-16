@@ -1,8 +1,9 @@
 import { fingerprint, attemptUsage, states } from "../../../rsi/trajectory/schema.mjs";
+import { toolNames } from "../../configs/web.mjs";
 
 export const inScope = (header) =>
   header?.cwd === process.cwd() && header.agentPreset === "standard" && !header.origin;
-const tools = new Set(["bash", "read", "write", "edit", "grep", "glob"]);
+const tools = new Set(toolNames);
 const approvals = new Set(["allowed-once", "rejected", "unavailable", "cancelled"]);
 const ref = (id) => (id == null ? null : fingerprint(id).slice(0, 24));
 const errors = new Set([
