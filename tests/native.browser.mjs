@@ -1,0 +1,301 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { chromium } from "playwright";
+import { createServer } from "node:http";
+import { once } from "node:events";
+import { randomUUID } from "node:crypto";
+import { setTimeout as delay } from "node:timers/promises";
+import { tmpdir } from "node:os";
+import {
+  mkdtempSync,
+  realpathSync,
+  readFileSync,
+  writeFileSync,
+  mkdirSync,
+  rmSync,
+  existsSync,
+  statSync,
+} from "node:fs";
+import { join } from "node:path";
+import { prepare, lock, source } from "../scripts/source.mjs";
+import { web } from "../scripts/web.mjs";
+
+const load = (file) => readFileSync(file, "utf8");
+const editor = (page) => page.locator('[data-composer-input="true"][contenteditable="true"]:visible').last();
+const submit = async (page, text) => {
+  await editor(page).fill(text);
+  await editor(page).press("Enter");
+};
+const allow = (page) => page.getByRole("button", { name: "Allow once", exact: true });
+const visible = (page, text) => page.getByText(text, { exact: true }).last().waitFor({ state: "visible" });
+
+test("原生 Web、会话、审批与侧栏插件", { timeout: 1200000 }, async (t) => {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), "01CuaBrowser-")));
+  const workspace = join(dir, "project"),
+    data = join(dir, "data"),
+    file = join(workspace, "demo.txt"),
+    marker = randomUUID(),
+    key = randomUUID();
+  mkdirSync(workspace);
+  mkdirSync(data);
+  writeFileSync(file, "bad " + marker);
+  writeFileSync(join(data, "legacy.json"), "legacy", { mode: 0 });
+  writeFileSync(join(workspace, ".env"), key);
+  writeFileSync(join(workspace, "package.json"), JSON.stringify({ scripts: { test: "node check.js" } }));
+  writeFileSync(
+    join(workspace, "check.js"),
+    'console.log("TEST_OK",Object.keys(process.env).filter(k=>k.startsWith("CUA_")).length)',
+  );
+  const events = [],
+    requests = [];
+  let action,
+    answer,
+    aborted = false;
+  const fake = createServer(async (req, res) => {
+    let data = "";
+    for await (const chunk of req) data += chunk;
+    const body = JSON.parse(data);
+    requests.push({ body, auth: req.headers.authorization });
+    res.writeHead(200, { "content-type": "text/event-stream" });
+    const send = (delta, finish_reason = null) =>
+      res.write(
+        "data: " +
+          JSON.stringify({
+            model: body.model,
+            choices: [{ index: 0, delta, finish_reason }],
+          }) +
+          "\n\n",
+      );
+    const prompt = body.messages.at(-1);
+    if (prompt.role === "tool") events.push(prompt.content);
+    if (action && prompt.role === "user") {
+      const [name, args] = action;
+      send({
+        role: "assistant",
+        tool_calls: [
+          {
+            index: 0,
+            id: "call_" + randomUUID(),
+            type: "function",
+            function: { name, arguments: JSON.stringify(args) },
+          },
+        ],
+      });
+      send({}, "tool_calls");
+    } else {
+      const reply = answer;
+      send({ role: "assistant", content: "start-", reasoning_content: "SECRET_REASONING" });
+      if (reply === "hold") {
+        res.once("close", () => {
+          aborted = true;
+        });
+        return;
+      }
+      await delay(350);
+      send({ content: reply });
+      send({}, "stop");
+    }
+    res.end("data: [DONE]\n\n");
+  });
+  fake.listen(0, "127.0.0.1");
+  await once(fake, "listening");
+  const conf = join(dir, "models.json");
+  writeFileSync(
+    conf,
+    JSON.stringify(
+      ["alpha", "beta"].map((id) => ({
+        id,
+        name: id,
+        model: id + "-task",
+        baseUrl: "http://127.0.0.1:" + fake.address().port + "/v1",
+        apiKeyEnv: "TEST_SECRET",
+        deepseekThinking: id === "beta",
+        maxTokens: 1234,
+        contextWindow: 8192,
+        timeoutSec: 30,
+      })),
+    ),
+  );
+  let browser, close, origin;
+  let release;
+  t.after(async () => {
+    try {
+      await browser?.close();
+      await close?.();
+    } finally {
+      fake.closeAllConnections();
+      fake.close();
+      release?.();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+  release = lock();
+  const pin = await prepare(false, new AbortController().signal);
+  const artifact = join(source, "apps/web/dist/index.html"),
+    mtime = statSync(artifact).mtimeMs;
+  browser = await chromium.launch({ headless: true });
+  const context = await browser.newContext({ locale: "en-US" });
+  const env = {
+    WORKSPACE: workspace,
+    CUA_AGENT_RSI_DATA: data,
+    CUA_AGENT_RSI_NO_OPEN: "1",
+    CUA_AGENT_RSI_PORT: "0",
+    CUA_AGENT_RSI_MODELS: conf,
+    TEST_SECRET: key,
+  };
+  async function launch(withPlugin) {
+    const abort = new AbortController();
+    const ready = Promise.withResolvers();
+    const task = web(pin, abort.signal, {
+      env,
+      plugins: withPlugin
+        ? [{ id: "trajectory", name: join(import.meta.dirname, "trajectory/host.mjs") }]
+        : [],
+      onReady: ready.resolve,
+      debug: (line) => {
+        if (!line.startsWith("RPC ") && !line.includes("dsh web:")) console.log(line.slice(0, 170));
+      },
+    });
+    task.catch(ready.reject);
+    close = () => {
+      abort.abort();
+      return task;
+    };
+    const { url } = await ready.promise;
+    origin = new URL(url).origin;
+    const page = await context.newPage();
+    page.setDefaultTimeout(10000);
+    page.on("pageerror", (e) => console.log("browser", e.message.slice(0, 180)));
+    await page.goto(url);
+    await editor(page).waitFor();
+    assert.equal(await page.getByText("Test trajectory", { exact: true }).count(), withPlugin ? 1 : 0);
+    return page;
+  }
+  let page = await launch(true);
+  const command = (command) => ["bash", { command, description: "test" }];
+  async function issue(name, tool, decision) {
+    console.log("测试", name);
+    action = tool;
+    answer = name;
+    await submit(page, name);
+    if (decision) {
+      await allow(page).waitFor();
+      assert.ok((await page.locator("[data-approval-key]").innerText()).includes(workspace));
+      await decision();
+    }
+    await visible(page, "start-" + name);
+    return events.at(-1);
+  }
+  const reject = () => page.getByRole("button", { name: "Reject", exact: true }).click();
+  const accept = () => allow(page).click();
+  const read = ["read", { file_path: "demo.txt" }];
+  assert.match(await issue("search", ["glob", { pattern: "*.txt" }]), /demo.txt/);
+  assert.ok((await issue("grep-demo", ["grep", { pattern: "bad" }])).includes(marker));
+  assert.ok((await issue("read-demo", read)).includes(marker));
+  assert.equal(requests[0].auth, "Bearer " + key);
+  assert.deepEqual(requests[0].body.tools.map((x) => x.function.name).sort(), [
+    "bash",
+    "edit",
+    "glob",
+    "grep",
+    "read",
+    "write",
+  ]);
+  assert.equal(requests[0].body.max_tokens, 1234);
+  assert.equal(requests[0].body.thinking.type, "disabled");
+  assert.ok(!JSON.stringify(requests.map((x) => x.body)).includes(key));
+  const change = ["edit", { file_path: "demo.txt", old_string: "bad", new_string: "good" }];
+  await issue("decline", change, reject);
+  assert.equal(load(file), "bad " + marker);
+  await issue("modify", change, async () => {
+    const text = await page.locator("[data-approval-key]").innerText();
+    assert.ok(text.includes("bad " + marker) && text.includes("good " + marker));
+    assert.equal(load(file), "bad " + marker);
+    await accept();
+  });
+  assert.equal(load(file), "good " + marker);
+  await page.getByText("Test trajectory", { exact: true }).click();
+  await page.waitForFunction(() =>
+    document.querySelector('[data-testid="summary"]')?.innerText.includes("allowed-once"),
+  );
+  const result = JSON.parse(await page.getByTestId("summary").innerText());
+  assert.equal(result.commit, pin.commit);
+  assert.equal(result.end, "completed");
+  assert.deepEqual(result.tools, [{ tool: "edit", approval: "allowed-once", result: "ok" }]);
+  assert.ok(!JSON.stringify(result).includes(marker));
+  await page.getByText("search", { exact: true }).first().click();
+  await editor(page).waitFor();
+  if (process.platform === "darwin") {
+    assert.doesNotMatch(await issue("deny-test", command("npm test"), reject), /TEST_OK/);
+    assert.match(await issue("run-test", command("npm test"), accept), /TEST_OK 0/);
+  }
+  await issue("changed", ["write", { file_path: "demo.txt", content: "unsafe" }], async () => {
+    writeFileSync(file, "someone else");
+    await accept();
+  });
+  assert.equal(load(file), "someone else");
+  const draft = join(workspace, "draft.txt");
+  const replay = page.waitForRequest((r) => r.url().endsWith("/api/session/prompt"));
+  await issue("write-file", ["write", { file_path: "draft.txt", content: "created" }], accept);
+  const request = await replay;
+  const before = requests.length;
+  const replayResult = await page.evaluate(
+    async ({ body, headers }) => {
+      const r = await fetch("/api/session/prompt", { method: "POST", headers, body });
+      return [r.ok, (await r.text()).includes('"accepted":true')];
+    },
+    { body: request.postData(), headers: request.headers() },
+  );
+  assert.deepEqual(replayResult, [true, true]);
+  await delay(250);
+  assert.equal(requests.length, before);
+  assert.equal(load(draft), "created");
+  assert.doesNotMatch(await issue("invalid", ["read", { file_path: ".env" }]), new RegExp(key));
+  await page
+    .getByText(/^alpha ·/)
+    .last()
+    .click();
+  await page.getByText("Model", { exact: true }).last().click();
+  await page
+    .getByText(/^beta ·/)
+    .last()
+    .click();
+  await issue("recall");
+  assert.equal(requests.at(-1).body.model, "beta-task");
+  assert.equal(requests.at(-1).body.thinking.type, "enabled");
+  assert.ok(JSON.stringify(requests.at(-1).body.messages).includes(marker));
+  assert.ok(!(await page.locator("body").innerText()).includes("SECRET_REASONING"));
+  await page.close();
+  await close();
+  page = await launch(false);
+  await page.getByText("search", { exact: true }).first().click();
+  await visible(page, "start-recall");
+  await issue("after-restart");
+  assert.ok(JSON.stringify(requests.at(-1).body.messages).includes(marker));
+  await page.getByText("New Session", { exact: true }).first().click();
+  await visible(page, "Into the Unknown");
+  await page
+    .getByText(/^alpha ·/)
+    .last()
+    .waitFor();
+  action = undefined;
+  answer = "hold";
+  await submit(page, "stop-this");
+
+  await visible(page, "start-");
+  assert.ok(!JSON.stringify(requests.at(-1).body.messages).includes(marker));
+  const other = await context.newPage();
+  await other.goto(origin);
+  await other.getByText("search", { exact: true }).first().click();
+  answer = "parallel";
+  await submit(other, "parallel");
+  await visible(other, "start-parallel");
+  await page.getByRole("button", { name: /stop/i }).last().click();
+  await delay(500);
+  assert.ok(aborted);
+  await other.reload();
+  await visible(other, "start-parallel");
+  assert.equal(statSync(artifact).mtimeMs, mtime);
+  assert.equal(statSync(join(data, "legacy.json")).size, 6);
+  assert.ok(!existsSync(join(workspace, ".git")));
+});

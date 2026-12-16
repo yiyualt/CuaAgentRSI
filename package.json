@@ -6,33 +6,18 @@
   "engines": {
     "node": "^24.22.3 || >=26.13.1"
   },
-  "workspaces": [
-    "agent",
-    "server",
-    "shared",
-    "web"
-  ],
   "scripts": {
-    "dev": "concurrently -k \"tsx watch server/main.ts --dev\" \"vite web\"",
-    "typecheck": "tsc --noEmit",
-    "build": "tsc -p tsconfig.build.json && vite build web",
-    "start": "node dist/server/main.js",
-    "test": "tsx --test tests/*.test.ts tests/*.test.mjs",
-    "test:browser": "playwright test --config tests/playwright.config.ts",
-    "verify": "npm run typecheck && npm run build && npm test && npm run test:browser"
+    "start": "node scripts/start.mjs",
+    "dsh:sync": "node scripts/start.mjs --sync",
+    "test": "node --test tests/*.test.mjs",
+    "test:browser": "node --test --test-concurrency=1 tests/*.browser.mjs",
+    "verify": "npm test && npm run test:browser"
+  },
+  "dependencies": {
+    "pnpm": "11.28.5",
+    "zod": "4.6.7"
   },
   "devDependencies": {
-    "@playwright/test": "1.61.1",
-    "@types/node": "22.19.19",
-    "@types/react": "19.2.14",
-    "@types/react-dom": "19.2.3",
-    "concurrently": "9.2.5",
-    "tsx": "4.23.16",
-    "typescript": "5.9.3",
-    "vite": "7.3.8"
-  },
-  "overrides": {
-    "cross-spawn": "7.1.2",
-    "minimatch": "11.0.13"
+    "playwright": "1.61.1"
   }
 }

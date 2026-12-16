@@ -8,14 +8,14 @@
 
 ## 发布验证
 
-切换默认值后重新执行 `npm run verify`，类型检查、生产构建、25 项 Node 测试和 6 项 Chromium 测试全部通过。新增[默认运行时测试](../../tests/workspace.test.ts)覆盖未设置运行时、显式切回 Pi、工作区数据目录不变及无效配置被拒绝。正式服务已验证新建会话返回 DSH，历史 Pi 会话仍可打开和回放，原有会话文件与执行记录的摘要保持不变。
+切换默认值后重新执行 `npm run verify`，类型检查、生产构建、25 项 Node 测试和 6 项 Chromium 测试全部通过。新增[默认运行时测试](https://github.com/yiyualt/CuaAgentRSI/blob/f0ec726d6404064392f6aabb317ea1de82c9a4fb/tests/workspace.test.ts)覆盖未设置运行时、显式切回 Pi、工作区数据目录不变及无效配置被拒绝。正式服务已验证新建会话返回 DSH，历史 Pi 会话仍可打开和回放，原有会话文件与执行记录的摘要保持不变。
 
 ## 先行验证
 
-- T01　在 `78060e3` 的干净目录执行 `npm ci --offline` 和 `npm run verify`，14 项 Node 测试、5 项浏览器测试全部通过。[V0 样本](../../tests/pi-history.test.ts) 的 SHA-256 为 `a3971da77d4532e32ac38d8bd6c4b78984b2ab5e503de22701946bd424e3f52a`。正常加载后字节不变。去掉终态再加载时只追加一次中断记录。
+- T01　在 `78060e3` 的干净目录执行 `npm ci --offline` 和 `npm run verify`，14 项 Node 测试、5 项浏览器测试全部通过。[V0 样本](https://github.com/yiyualt/CuaAgentRSI/blob/f0ec726d6404064392f6aabb317ea1de82c9a4fb/tests/pi-history.test.ts) 的 SHA-256 为 `a3971da77d4532e32ac38d8bd6c4b78984b2ab5e503de22701946bd424e3f52a`。正常加载后字节不变。去掉终态再加载时只追加一次中断记录。
 - T02　项目锁定 `@deepseek-ai/dsh`、`dsh-sdk-client`、`dsh-sdk-protocol` 和 `dsh-sandbox-local` 为 `0.3.0-rc.3`。不调用全局 DSH。禁用计划模式后，运行时注册列表、请求头和模型实际收到的工具均为 `bash / edit / glob / grep / read / write`。一次独立探测从开始到首次模型请求前就绪约 830 ms，DSH 进程 RSS 约 242 MiB。合并依赖后的本地模型测试首次采样约 396 MiB。均为单次观测。
 - T03　SDK 通知只提供整段消息，故通过 DSH 的 `llm/stream` 转发可见文字。分段端点在 1323 ms 和 2127 ms 到达两段文字，2130 ms 提交整条答案。DSH 默认压缩预留 65536 个词元，超过本地上下文，已按模型预算限制并关闭自动压缩。本地 Qwen 读取随机值后，更换进程和路由仍可续答。后续又验证了真实跨供应方续答。
-- T04　文件检索、修改和前台命令均由 DSH 原生工具执行。[策略插件](../../agent/dsh/guard.mjs) 负责询问、分派和文件意图复核。只把与完整预览一致的结果从过滤副本写回。命令使用 DSH 进程管理和定制的 macOS 沙箱。审批测试覆盖缺失编号、排队、拒绝、重复、超时、文件变化和取消。检查脚本无法读取模型凭据、策略文件、受限样本，也不能写入项目副本或连接回环端口。
+- T04　文件检索、修改和前台命令均由 DSH 原生工具执行。[策略插件](https://github.com/yiyualt/CuaAgentRSI/blob/f0ec726d6404064392f6aabb317ea1de82c9a4fb/agent/dsh/guard.mjs) 负责询问、分派和文件意图复核。只把与完整预览一致的结果从过滤副本写回。命令使用 DSH 进程管理和定制的 macOS 沙箱。审批测试覆盖缺失编号、排队、拒绝、重复、超时、文件变化和取消。检查脚本无法读取模型凭据、策略文件、受限样本，也不能写入项目副本或连接回环端口。
 - T05　分别在生成、审批、命令执行期间停止一个会话，另一会话完成。记录的 DSH 和等待命令 PID 均退出。写入后强制终止宿主进程，再恢复没有第二次写入。结束前没有落盘工具结果时，网页提示核对。
 
 ## 两组真实模型
@@ -42,13 +42,13 @@
 
 | 条件 | 结果 | 主要证据 |
 | --- | --- | --- |
-| AC1、AC2 | 通过 | [网页流式输出](../../tests/dsh.spec.ts)、[模型切换与失败](../../tests/native.test.mjs)、真实跨模型追问 |
-| AC3、AC4 | 通过 | 原生工具清单、随机标记、[敏感样本与命令隔离](../../tests/native.test.mjs) |
-| AC5、AC6 | 通过 | 两组真实文件差异与退出码、[过期文件和新建文件](../../tests/native.test.mjs) |
-| AC7 | 通过 | [一次授权](../../tests/approval.test.mjs)、[双标签及移动视口](../../tests/dsh.spec.ts)、[重启失效](../../tests/runtime.test.ts) |
-| AC8、AC9 | 通过 | [并发停止、进程回收及强制退出](../../tests/native.test.mjs)、[去重及游标重连](../../tests/service.test.ts) |
-| AC10 | 通过 | [V0 样本](../../tests/pi-history.test.ts)、[双运行时回退和损坏映射](../../tests/runtime.test.ts) |
-| AC11 | 通过 | 测试凭据检查、[命令环境](../../tests/native.test.mjs)、[HTTP 来源限制](../../tests/workspace.test.ts)、真实网页传输提示 |
+| AC1、AC2 | 通过 | [网页流式输出](https://github.com/yiyualt/CuaAgentRSI/blob/f0ec726d6404064392f6aabb317ea1de82c9a4fb/tests/dsh.spec.ts)、[模型切换与失败](https://github.com/yiyualt/CuaAgentRSI/blob/f0ec726d6404064392f6aabb317ea1de82c9a4fb/tests/native.test.mjs)、真实跨模型追问 |
+| AC3、AC4 | 通过 | 原生工具清单、随机标记、[敏感样本与命令隔离](https://github.com/yiyualt/CuaAgentRSI/blob/f0ec726d6404064392f6aabb317ea1de82c9a4fb/tests/native.test.mjs) |
+| AC5、AC6 | 通过 | 两组真实文件差异与退出码、[过期文件和新建文件](https://github.com/yiyualt/CuaAgentRSI/blob/f0ec726d6404064392f6aabb317ea1de82c9a4fb/tests/native.test.mjs) |
+| AC7 | 通过 | [一次授权](https://github.com/yiyualt/CuaAgentRSI/blob/f0ec726d6404064392f6aabb317ea1de82c9a4fb/tests/approval.test.mjs)、[双标签及移动视口](https://github.com/yiyualt/CuaAgentRSI/blob/f0ec726d6404064392f6aabb317ea1de82c9a4fb/tests/dsh.spec.ts)、[重启失效](https://github.com/yiyualt/CuaAgentRSI/blob/f0ec726d6404064392f6aabb317ea1de82c9a4fb/tests/runtime.test.ts) |
+| AC8、AC9 | 通过 | [并发停止、进程回收及强制退出](https://github.com/yiyualt/CuaAgentRSI/blob/f0ec726d6404064392f6aabb317ea1de82c9a4fb/tests/native.test.mjs)、[去重及游标重连](https://github.com/yiyualt/CuaAgentRSI/blob/f0ec726d6404064392f6aabb317ea1de82c9a4fb/tests/service.test.ts) |
+| AC10 | 通过 | [V0 样本](https://github.com/yiyualt/CuaAgentRSI/blob/f0ec726d6404064392f6aabb317ea1de82c9a4fb/tests/pi-history.test.ts)、[双运行时回退和损坏映射](https://github.com/yiyualt/CuaAgentRSI/blob/f0ec726d6404064392f6aabb317ea1de82c9a4fb/tests/runtime.test.ts) |
+| AC11 | 通过 | 测试凭据检查、[命令环境](https://github.com/yiyualt/CuaAgentRSI/blob/f0ec726d6404064392f6aabb317ea1de82c9a4fb/tests/native.test.mjs)、[HTTP 来源限制](https://github.com/yiyualt/CuaAgentRSI/blob/f0ec726d6404064392f6aabb317ea1de82c9a4fb/tests/workspace.test.ts)、真实网页传输提示 |
 | AC12 | 通过 | 上述两组真实浏览器操作，工具调用、批准与执行分别核对 |
 
 ## 发布评审需要知道的限制

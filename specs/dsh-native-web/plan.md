@@ -1,6 +1,6 @@
 # FE-017　DSH 源码管理与原生 Web 启动方案
 
-**修订稿，待评审**　2026-12-17　CuaAgentRSI 基线 `7794e31`
+**已评审**　2026-12-17　实施前基线 `f0ec726`
 
 [需求规格](spec.md) · [实施任务](tasks.md) · [FE-016 验收记录](../production-agent/acceptance.md)
 
@@ -35,7 +35,7 @@ CuaAgentRSI/
 
 ## 版本选择
 
-建议在 CuaAgentRSI 中提交以下 `dsh.lock.json`。这是拟议值，本轮不创建配置文件。
+CuaAgentRSI 使用以下 [dsh.lock.json](../../dsh.lock.json) 固定上游版本。
 
 ```json
 {
@@ -44,10 +44,10 @@ CuaAgentRSI/
 }
 ```
 
-- 当前 [FE-016 依赖](../../agent/package.json)使用 `0.3.0-rc.3`。已核对官方标签 `dsh-v0.3.0-rc.3` 对应上述提交。选用相同版本便于对照原有行为。默认分支与标签只用于查找版本，实际启动只认完整提交。
+- [FE-016 原依赖](https://github.com/yiyualt/CuaAgentRSI/blob/f0ec726d6404064392f6aabb317ea1de82c9a4fb/agent/package.json)使用 `0.3.0-rc.3`。已核对官方标签 `dsh-v0.3.0-rc.3` 对应上述提交。选用相同版本便于对照原有行为。默认分支与标签只用于查找版本，实际启动只认完整提交。
 - 该提交的 [package.json](https://github.com/deepseek-ai/deepseek-harness/blob/181d6850adc0aee018af2e4d66def7f42f23e3be/package.json) 声明 Node.js `^24.22.3 || >=26.13.1` 和 `pnpm@11.28.5`。建议以 Node.js 24.22.3 首验。根项目以 `package-lock.json` 锁定启动器和本地 pnpm，DSH 用该提交自己的 `pnpm-lock.yaml`。
 - 更换 Fork 只需在评审中更改来源和提交，并核对工具链与插件兼容性。面向开源用户发布的提交必须能从配置的远端公开检出。用户不需要预先创建 Fork 或已有本机 DSH 仓库。
-- 已核对 [官方源码构建说明](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.3.0-rc.3/README.zh.md#run-from-source) 与 [CLI 源码入口](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.3.0-rc.3/apps/cli/reference/README.zh.md#源码执行)。本轮没有执行下载、构建或启动。下述自动化行为均待实施验证。
+- 已核对 [官方源码构建说明](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.3.0-rc.3/README.zh.md#run-from-source) 与 [CLI 源码入口](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.3.0-rc.3/apps/cli/reference/README.zh.md#源码执行)。实施结果见[验收记录](acceptance.md)。
 
 ## 首次启动与再次启动
 
@@ -81,7 +81,7 @@ flowchart TD
 | 已核验的源码安装失败、构建被中断或产物缺失 | 不标记为可运行。再次启动从本机已确认的源码恢复安装或构建。不得启动残缺或过期产物。 |
 | 目标目录来源不明、被替换为符号链接、远端或 HEAD 与受管记录不符、存在本地改动 | 停止并指出路径及原因。保留现场，不自动覆盖、重置或清空。先由用户保存改动或纠正配置。 |
 | 两次启动、残留锁或端口冲突 | 核对锁的持有进程并报告占用。不能确认安全时不抢占存活实例，不关闭其他服务。 |
-| 显式升级到新提交或 Fork | 普通启动发现版本变化时提示同步。拟提供 `npm run dsh:sync`，仅在服务已停止且原检出干净、与上次受管记录一致时执行。预先核验新检出，保留旧源码、产物和构建记录，再在目标位置构建新版本。 |
+| 显式升级到新提交或 Fork | 普通启动发现版本变化时提示同步。使用 `npm run dsh:sync`，仅在服务已停止且原检出干净、与上次受管记录一致时执行。预先核验新检出，保留旧源码、产物和构建记录，再在目标位置构建新版本。 |
 | 同步失败或决定回退 | 失败时恢复原检出和构建记录，明确报告实际生效版本。将项目版本记录恢复到原提交后再启动。演练在 A 和 B 间切换时，验证原生会话可用。若涉及数据格式变更，先在数据副本验证兼容性，不覆盖原数据。 |
 
 升级使用同一实例锁，在替换前持久化同步阶段和备份位置。意外中断后先恢复到可确认的一致状态。若无法确认哪份检出有效则保留两份并报告。回退始终使用对应提交的 DSH 原生 Web，不恢复旧聊天服务。
@@ -92,8 +92,8 @@ flowchart TD
 | --- | --- | --- |
 | `web/` 的对话、会话、审批和工具展示 | DSH Web 原生客户端 | 删除旧前端构建依赖后，从浏览器完成完整任务。 |
 | `server/` 的聊天 API、事件流和历史，`agent/` 的 Pi 与逐轮 DSH SDK 启动 | DSH Web 宿主、原生会话控制器和存储 | 新会话提交、取消、重连和重启均由 DSH 管理。以真实执行结果判断完成，入队回执不表示任务已经执行。 |
-| [模型配置](../../server/config.ts)和[请求参数处理](../../agent/dsh/bridge.mjs) | 首选 [DSH 原生提供方配置](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.3.0-rc.3/packages/llm/llm-pi-ai/README.zh.md)，必要差异在宿主插件内处理 | 保留现有别名、模型 ID、网关、凭据引用、思考开关、上下文、输出上限和超时。验证实际请求和响应，不把密钥交给网页或工具。 |
-| [工作区过滤](../../agent/dsh/workspace.mjs)、[工具策略](../../agent/dsh/guard.mjs)和[命令沙箱](../../agent/dsh/sandbox.mjs) | 受控预设与宿主策略插件，交互使用原生审批 | 核对实际可调用的工具、终端、文件浏览、设置和预设。保留现有六个工具的权限边界，验证五分钟过期、目标复核、并发决定与取消。 |
+| [模型配置](https://github.com/yiyualt/CuaAgentRSI/blob/f0ec726d6404064392f6aabb317ea1de82c9a4fb/server/config.ts)和[请求参数处理](https://github.com/yiyualt/CuaAgentRSI/blob/f0ec726d6404064392f6aabb317ea1de82c9a4fb/agent/dsh/bridge.mjs) | 首选 [DSH 原生提供方配置](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.3.0-rc.3/packages/llm/llm-pi-ai/README.zh.md)，必要差异在宿主插件内处理 | 保留现有别名、模型 ID、网关、凭据引用、思考开关、上下文、输出上限和超时。验证实际请求和响应，不把密钥交给网页或工具。 |
+| [工作区过滤](https://github.com/yiyualt/CuaAgentRSI/blob/f0ec726d6404064392f6aabb317ea1de82c9a4fb/agent/dsh/workspace.mjs)、[工具策略](https://github.com/yiyualt/CuaAgentRSI/blob/f0ec726d6404064392f6aabb317ea1de82c9a4fb/agent/dsh/guard.mjs)和[命令沙箱](https://github.com/yiyualt/CuaAgentRSI/blob/f0ec726d6404064392f6aabb317ea1de82c9a4fb/agent/dsh/sandbox.mjs) | 受控预设与宿主策略插件，交互使用原生审批 | 核对实际可调用的工具、终端、文件浏览、设置和预设。保留现有六个工具的权限边界，验证五分钟过期、目标复核、并发决定与取消。 |
 
 以上路径指本次修订前的代码。先用隔离样本验证源码构建与原生能力，再移除自建聊天前后端、旧 SDK 路径和相关直接依赖。保留行为测试，更新文档引用。新会话由 DSH 原生管理，使用独立的 `DSH_HOME`，不扫描或迁移旧数据。[上游电脑操作](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.3.0-rc.3/docs/user/guide/computer-use.zh.md)有独立的权限与启用条件，本期不自动扩大权限。原生配置与插件无法满足必要约束时，列出缺口供评审，不恢复旧聊天服务或降低授权要求。
 

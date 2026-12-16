@@ -1,9 +1,0 @@
-{
-  "name": "@cuaagentrsi/server",
-  "private": true,
-  "type": "module",
-  "dependencies": {
-    "@fastify/static": "11.0.0",
-    "fastify": "5.12.9"
-  }
-}

@@ -6,7 +6,7 @@
 
 ## 实施说明
 
-本版将 SDK 运行时放在 [agent/dsh](../../agent/dsh/)，入口见 [agent/runtime.ts](../../agent/runtime.ts)。会话映射使用同一 UUID 和独立目录，恢复时核对身份及工作目录。Fastify 处理网页请求，临时模型代理使用 Node HTTP 监听随机回环端口。授权状态由 [server/approvals.ts](../../server/approvals.ts) 管理。前台命令限制、原生工具验证和两条路由的结果见[验收记录](acceptance.md)。以下保留评审时的设计。
+本版将 SDK 运行时放在 [agent/dsh](https://github.com/yiyualt/CuaAgentRSI/tree/f0ec726d6404064392f6aabb317ea1de82c9a4fb/agent/dsh)，入口见 [agent/runtime.ts](https://github.com/yiyualt/CuaAgentRSI/blob/f0ec726d6404064392f6aabb317ea1de82c9a4fb/agent/runtime.ts)。会话映射使用同一 UUID 和独立目录，恢复时核对身份及工作目录。Fastify 处理网页请求，临时模型代理使用 Node HTTP 监听随机回环端口。授权状态由 [server/approvals.ts](https://github.com/yiyualt/CuaAgentRSI/blob/f0ec726d6404064392f6aabb317ea1de82c9a4fb/server/approvals.ts) 管理。前台命令限制、原生工具验证和两条路由的结果见[验收记录](acceptance.md)。以下保留评审时的设计。
 
 ## 方案摘要
 
@@ -70,11 +70,11 @@ sequenceDiagram
 
 | 改动位置 | 责任 |
 | --- | --- |
-| [agent/pi.ts](../../agent/pi.ts) 和拟新增的 `agent/runtime.ts`、`agent/dsh.ts` | 提取当前 `Execute` 契约，共享输入、事件回调、授权回调和取消信号。执行器报告身份、版本和工具声明。Pi 仅处理旧会话及回退期新会话。 |
-| [server/app.ts](../../server/app.ts)、[server/config.ts](../../server/config.ts) | 根据后端配置选择默认执行器和模型。管理受控 DSH 配置、模型代理与授权入口。沿用同源、回环地址、请求大小和参数校验。 |
-| [server/runs.ts](../../server/runs.ts) | 管理会话绑定、执行互斥、请求去重、待授权项、终态及恢复。去掉对 Pi 版本和固定工具名的直接依赖。 |
-| [shared/protocol.ts](../../shared/protocol.ts) | 同时解析 V0 与新事件，增加运行时信息、授权和结构化工具结果。共享模块不引用 DSH 类型。 |
-| [web/main.tsx](../../web/main.tsx)、[web/RunView.tsx](../../web/RunView.tsx)、[web/api.ts](../../web/api.ts) | 展示 Agent、模型、传输风险、工具及决定。批准按钮只绑定服务端生成的请求，页面不提供任意命令执行接口。 |
+| [agent/pi.ts](https://github.com/yiyualt/CuaAgentRSI/blob/f0ec726d6404064392f6aabb317ea1de82c9a4fb/agent/pi.ts) 和拟新增的 `agent/runtime.ts`、`agent/dsh.ts` | 提取当前 `Execute` 契约，共享输入、事件回调、授权回调和取消信号。执行器报告身份、版本和工具声明。Pi 仅处理旧会话及回退期新会话。 |
+| [server/app.ts](https://github.com/yiyualt/CuaAgentRSI/blob/f0ec726d6404064392f6aabb317ea1de82c9a4fb/server/app.ts)、[server/config.ts](https://github.com/yiyualt/CuaAgentRSI/blob/f0ec726d6404064392f6aabb317ea1de82c9a4fb/server/config.ts) | 根据后端配置选择默认执行器和模型。管理受控 DSH 配置、模型代理与授权入口。沿用同源、回环地址、请求大小和参数校验。 |
+| [server/runs.ts](https://github.com/yiyualt/CuaAgentRSI/blob/f0ec726d6404064392f6aabb317ea1de82c9a4fb/server/runs.ts) | 管理会话绑定、执行互斥、请求去重、待授权项、终态及恢复。去掉对 Pi 版本和固定工具名的直接依赖。 |
+| [shared/protocol.ts](https://github.com/yiyualt/CuaAgentRSI/blob/f0ec726d6404064392f6aabb317ea1de82c9a4fb/shared/protocol.ts) | 同时解析 V0 与新事件，增加运行时信息、授权和结构化工具结果。共享模块不引用 DSH 类型。 |
+| [web/main.tsx](https://github.com/yiyualt/CuaAgentRSI/blob/f0ec726d6404064392f6aabb317ea1de82c9a4fb/web/main.tsx)、[web/RunView.tsx](https://github.com/yiyualt/CuaAgentRSI/blob/f0ec726d6404064392f6aabb317ea1de82c9a4fb/web/RunView.tsx)、[web/api.ts](https://github.com/yiyualt/CuaAgentRSI/blob/f0ec726d6404064392f6aabb317ea1de82c9a4fb/web/api.ts) | 展示 Agent、模型、传输风险、工具及决定。批准按钮只绑定服务端生成的请求，页面不提供任意命令执行接口。 |
 
 ### 一次执行的生命周期
 
@@ -94,7 +94,7 @@ sequenceDiagram
 
 | 原生工具候选 | 授权和限制 |
 | --- | --- |
-| `glob`、`grep`、`read` | 自动执行合规只读操作。沿用 [V0 文件限制](../../agent/tools.ts)，包括隐藏路径、配置和密钥文件、软硬链接、单文件 32 KiB 读取限制。对检索过程限制遍历范围与返回数量，禁止先读取敏感内容再过滤输出。 |
+| `glob`、`grep`、`read` | 自动执行合规只读操作。沿用 [V0 文件限制](https://github.com/yiyualt/CuaAgentRSI/blob/f0ec726d6404064392f6aabb317ea1de82c9a4fb/agent/tools.ts)，包括隐藏路径、配置和密钥文件、软硬链接、单文件 32 KiB 读取限制。对检索过程限制遍历范围与返回数量，禁止先读取敏感内容再过滤输出。 |
 | `write`、`edit` | 仅允许项目内普通文本。展示目标、原文件摘要与完整差异。逐次批准后复核文件身份和内容，目标变化必须重新申请。无法完整展示时拒绝。 |
 | `bash` | 每次命令均需确认。展示固定目录和完整命令。以独立进程执行，限制时间、输出、文件和网络权限。项目以只读方式提供，临时写入只允许隔离目录。禁止后台驻留和继承上次命令环境。 |
 
