@@ -1,4 +1,4 @@
-# TinyRSIAgent V0 实施任务
+# CuaAgentRSI V0 实施任务
 
 **状态**　已实现 · 2026-12-15 · [验收记录](acceptance.md)　　[需求规格](spec.md) · [技术方案](plan.md)
 

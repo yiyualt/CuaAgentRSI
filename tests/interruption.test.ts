@@ -17,8 +17,8 @@ test(
         env: {
           ...process.env,
           WORKSPACE: app.workspace,
-          TINYRSI_DATA: join(app.dir, "isolated"),
-          TINYRSI_MODELS: app.file,
+          CUA_AGENT_RSI_DATA: join(app.dir, "isolated"),
+          CUA_AGENT_RSI_MODELS: app.file,
           PORT: "0",
         },
         stdio: ["ignore", "pipe", "inherit"],

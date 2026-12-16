@@ -79,7 +79,7 @@ async function respond(body: ProviderRequest, res: ServerResponse) {
 }
 
 export async function fixture() {
-  const dir = mkdtempSync(join(tmpdir(), "TinyRSIAgent-"));
+  const dir = mkdtempSync(join(tmpdir(), "CuaAgentRSI-"));
   const workspace = join(dir, "project");
   const data = join(dir, "data");
   const file = join(dir, "models.json");

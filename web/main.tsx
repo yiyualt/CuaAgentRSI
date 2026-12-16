@@ -215,7 +215,7 @@ function App() {
         <aside>
           <div className="brand">
             <img src="/mark.svg" alt="" width="31" height="31" />
-            TinyRSIAgent
+            CuaAgentRSI
             <button title="收起侧栏" onClick={() => setSide(false)}>
               <PanelLeft />
             </button>
@@ -452,7 +452,7 @@ function App() {
           </button>
           <h2>模型设置</h2>
           <p>
-            在服务端设置环境变量 <code>TINYRSI_MODELS</code>，指定模型配置文件并重启服务。可参照仓库中的{" "}
+            在服务端设置环境变量 <code>CUA_AGENT_RSI_MODELS</code>，指定模型配置文件并重启服务。可参照仓库中的{" "}
             <code>models.example.json</code>。
           </p>
           <h3>可用模型</h3>

@@ -1,5 +1,5 @@
 {
-  "name": "@tinyrsiagent/server",
+  "name": "@cuaagentrsi/server",
   "private": true,
   "type": "module",
   "dependencies": {

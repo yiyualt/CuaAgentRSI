@@ -1,4 +1,4 @@
-# TinyRSIAgent V0 验收记录
+# CuaAgentRSI V0 验收记录
 
 2026-12-15 · [需求规格](spec.md) · [技术方案](plan.md) · [实施任务](task.md)
 

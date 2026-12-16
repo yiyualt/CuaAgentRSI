@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { createHash } from "node:crypto";
 import { basename, join, relative, resolve, sep } from "node:path";
@@ -81,9 +81,16 @@ export function configuration(workspace: string, dataRoot: string, modelFile?: s
   return { root, data, models, catalog };
 }
 export type Configuration = ReturnType<typeof configuration>;
-export const fromEnv = () =>
+
+function defaultDataRoot() {
+  const current = join(homedir(), ".cuaagentrsi");
+  const previous = join(homedir(), ".tinyrsiagent");
+  return !existsSync(current) && existsSync(previous) ? previous : current;
+}
+
+export const fromEnv = (env: NodeJS.ProcessEnv = process.env) =>
   configuration(
-    process.env.WORKSPACE || process.cwd(),
-    process.env.TINYRSI_DATA || join(homedir(), ".tinyrsiagent"),
-    process.env.TINYRSI_MODELS,
+    env.WORKSPACE || process.cwd(),
+    env.CUA_AGENT_RSI_DATA || env.TINYRSI_DATA || defaultDataRoot(),
+    env.CUA_AGENT_RSI_MODELS ?? env.TINYRSI_MODELS,
   );

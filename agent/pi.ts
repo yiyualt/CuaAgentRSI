@@ -36,7 +36,7 @@ function resources(): ResourceLoader {
     getAgentsFiles: () => ({ agentsFiles: [] }),
     getSystemPrompt: () =>
       [
-        "You are TinyRSIAgent, a read-only assistant for one project. Reply in the user's language.",
+        "You are CuaAgentRSI, a read-only assistant for one project. Reply in the user's language.",
         "For project questions use read_text to inspect files and list_workspace to find paths.",
         "Use paths relative to the workspace, e.g. README.md. If a read fails, list '.' and try the correct path.",
         "Base file answers on successful tool results. If information is missing, say so. Never invent file contents.",

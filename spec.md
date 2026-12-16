@@ -1,4 +1,4 @@
-# TinyRSIAgent V0 需求规格
+# CuaAgentRSI V0 需求规格
 
 **状态**　已实现 · 2026-12-15 · [验收记录](acceptance.md)　　[技术方案](plan.md) · [实施任务](task.md)
 
@@ -8,7 +8,7 @@
 
 V0 建立原始 Pi Agent 的能力基线。以后比较自进化前后的表现时，可以查到当时的模型、工具权限、输入、执行过程和结果。
 
-- **TinyRSIAgent** 负责用户交互、运行 Pi、管理会话和记录执行过程。
+- **CuaAgentRSI** 负责用户交互、运行 Pi、管理会话和记录执行过程。
 - **TinyRSI** 统一提供自进化能力。后续可以在服务端直接调用 Standalone SDK，也可以通过客户端请求独立的 TinyRSI 服务。V0 在没有 TinyRSI 的环境中也要完整运行。
 
 ## 一次完整使用
@@ -18,7 +18,7 @@ V0 建立原始 Pi Agent 的能力基线。以后比较自进化前后的表现�
 ### 页面草图
 
 ```text
-TinyRSIAgent        当前工作目录  sample-project       模型  A ▾
+CuaAgentRSI        当前工作目录  sample-project       模型  A ▾
 
 ＋ 新建会话         我    读取 README，告诉我如何启动服务。
 最近的对话

@@ -15,7 +15,7 @@ if (existsSync(lock)) {
   if (!Number.isSafeInteger(pid) || pid <= 0) throw new Error("数据目录中的服务进程号无效。");
   try {
     process.kill(pid, 0);
-    throw new Error("该工作目录已有 TinyRSIAgent 服务正在运行。");
+    throw new Error("该工作目录已有 CuaAgentRSI 服务正在运行。");
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
     unlinkSync(lock);
@@ -27,7 +27,7 @@ process.once("exit", () => {
 });
 const app = await createApp(config, { dev: process.argv.includes("--dev") });
 const address = await app.listen({ host: "127.0.0.1", port });
-console.log(`TinyRSIAgent  ${address}  ·  ${config.catalog.workspace}`);
+console.log(`CuaAgentRSI  ${address}  ·  ${config.catalog.workspace}`);
 if (config.catalog.notice) console.log(config.catalog.notice);
 for (const signal of ["SIGINT", "SIGTERM"]) {
   process.once(signal, async () => {

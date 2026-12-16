@@ -4,10 +4,10 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync, linkSync, symlinkSync, r
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { accessWorkspace } from "../agent/tools.js";
-import { configuration } from "../server/config.js";
+import { configuration, fromEnv } from "../server/config.js";
 
 test("AC4, AC10 · block aliases, traversal, sensitive files, links and non-text", (t) => {
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), "TinyRSIAgent-tools-")));
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), "CuaAgentRSI-tools-")));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const root = join(dir, "project");
   mkdirSync(root);
@@ -44,7 +44,7 @@ test("AC4, AC10 · block aliases, traversal, sensitive files, links and non-text
 });
 
 test("AC1, AC2 · reject bad model configuration and never expose provider credentials", (t) => {
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), "TinyRSIAgent-models-")));
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), "CuaAgentRSI-models-")));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const work = join(dir, "workspace");
   mkdirSync(work);
@@ -63,4 +63,25 @@ test("AC1, AC2 · reject bad model configuration and never expose provider crede
     assert.ok(config.catalog.notice);
     assert.doesNotMatch(JSON.stringify(config.catalog), /secret|token|TINY_MISSING_VAR/);
   }
+});
+
+test("new settings take priority while existing launch scripts still work", (t) => {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), "CuaAgentRSI-env-")));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const workspace = join(dir, "project");
+  mkdirSync(workspace);
+  const legacy = {
+    WORKSPACE: workspace,
+    TINYRSI_DATA: join(dir, "old"),
+    TINYRSI_MODELS: join(dir, "models.json"),
+  };
+  const model = { id: "local", name: "Local", model: "demo", baseUrl: "http://127.0.0.1:30000/v1" };
+  writeFileSync(legacy.TINYRSI_MODELS, JSON.stringify([model]));
+  const before = fromEnv(legacy);
+  assert.equal(before.catalog.defaultModel, "local");
+  assert.equal(before.data, configuration(workspace, legacy.TINYRSI_DATA).data);
+  const next = join(dir, "new");
+  const after = fromEnv({ ...legacy, CUA_AGENT_RSI_DATA: next, CUA_AGENT_RSI_MODELS: "" });
+  assert.equal(after.data, configuration(workspace, next).data);
+  assert.equal(after.catalog.defaultModel, null);
 });

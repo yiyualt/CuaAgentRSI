@@ -1,6 +1,6 @@
-# TinyRSIAgent
+# CuaAgentRSI
 
-TinyRSIAgent 在浏览器中运行一次完整的 Pi Agent 对话。用户选择模型，向项目提问，查看 Pi 读取了哪些文件，必要时停止生成。服务重启后，可以从历史会话继续提问。
+CuaAgentRSI 在浏览器中运行一次完整的 Pi Agent 对话。用户选择模型，向项目提问，查看 Pi 读取了哪些文件，必要时停止生成。服务重启后，可以从历史会话继续提问。
 
 V0 通过 [Pi Coding Agent SDK 1.6.0](https://github.com/earendil-works/pi/blob/v1.6.0/packages/coding-agent/docs/sdk.md) 直接运行 Pi。无需 Pi CLI、TUI 或 TinyRSI 服务。后续版本计划通过本地 SDK 或远程接口调用 TinyRSI 提供的自进化能力。
 
@@ -9,8 +9,8 @@ V0 通过 [Pi Coding Agent SDK 1.6.0](https://github.com/earendil-works/pi/blob/
 准备 Node.js 22.19 或更新版本、npm 和一个支持流式响应及工具调用的 OpenAI Chat Completions 兼容服务。模型服务由用户提供。
 
 ```sh
-git clone https://github.com/yiyualt/TinyRSIAgent.git
-cd TinyRSIAgent
+git clone https://github.com/yiyualt/CuaAgentRSI.git
+cd CuaAgentRSI
 npm ci
 npm run build
 cp models.example.json models.local.json
@@ -19,13 +19,13 @@ cp models.example.json models.local.json
 编辑 `models.local.json`。把 `baseUrl` 改为模型服务的 API 根地址，通常以 `/v1` 结尾。把 `model` 改为服务实际提供的模型 ID。可用 `curl http://127.0.0.1:30000/v1/models` 查看示例端口上的 SGLang 模型列表。
 
 ```sh
-TINYRSI_MODELS="$PWD/models.local.json" WORKSPACE="$PWD" npm start
+CUA_AGENT_RSI_MODELS="$PWD/models.local.json" WORKSPACE="$PWD" npm start
 ```
 
 打开 [本机网页](http://127.0.0.1:4317)。选择「阅读 README」，点击发送。展开「读取文件」查看结果摘要，展开「执行记录」核对模型、工具权限与耗时。
 
 - `WORKSPACE` 指定允许 Pi 读取的目录，默认是启动服务的目录。建议先使用只含示例文件的目录。
-- `TINYRSI_MODELS` 指定配置文件路径。省略时仍可启动网页和阅读历史，发送功能会停用。修改配置后重启本机服务。
+- `CUA_AGENT_RSI_MODELS` 指定配置文件路径。省略时仍可启动网页和阅读历史，发送功能会停用。修改配置后重启本机服务。
 - `PORT` 默认为 `4317`。服务只监听 `127.0.0.1`。同一组工作目录和数据目录只能启动一个实例。
 - 在终端按 `Ctrl+C` 停止服务。运行中的任务会标记为中断。网页里的「停止」只影响当前执行。
 
@@ -85,13 +85,14 @@ uv run --no-project --python 3.12 --with mlx-lm==0.32.2 mlx_lm.server \
 - 本机单用户使用，没有账号隔离。请勿将端口转发到公网或共享给其他用户。
 - 只启用 `list_workspace` 与 `read_text`。目录最多显示 100 项，单个 UTF-8 文件最多读取 32 KiB。拒绝越界、隐藏路径、符号链接、多重硬链接文件和部分常见敏感配置文件。没有 Shell、写入、编辑或自动加载项目扩展的能力。
 - 文件名过滤无法识别所有敏感内容。不要把私密资料或不可信进程可以任意改写的目录作为工作目录。模型服务会收到对话与工具结果，网页展示的工具摘要可能短于发送给模型的原文。
-- `TINYRSI_DATA` 默认为 `~/.tinyrsiagent`，必须位于仓库和工作目录之外。每个工作目录按真实路径的 SHA-256 前 24 位分区。`sessions/` 保存 Pi 的模型上下文，`runs/` 保存用户可见事件，内容可能包含源代码。需要清理时先停止服务，备份并删除对应分区。
+- 服务兼容旧的 `TINYRSI_MODELS` 和 `TINYRSI_DATA`，优先读取 `CUA_AGENT_RSI_MODELS` 和 `CUA_AGENT_RSI_DATA`。如果已有 `~/.tinyrsiagent` 且新目录尚未创建，服务会继续使用原目录。
+- `CUA_AGENT_RSI_DATA` 默认为 `~/.cuaagentrsi`，必须位于仓库和工作目录之外。每个工作目录按真实路径的 SHA-256 前 24 位分区。`sessions/` 保存 Pi 的模型上下文，`runs/` 保存用户可见事件，内容可能包含源代码。需要清理时先停止服务，备份并删除对应分区。
 - 刷新或断开网页不会停止运行。重新连接时补发缺少的事件。服务退出后，未完成的执行会标为中断，不会自动重复推理。历史记录在启动时载入内存，适合本机小规模使用。
 
 ## 开发与验证
 
 ```text
-TinyRSIAgent/
+CuaAgentRSI/
 ├── web/       React 对话界面
 ├── server/    Fastify 接口、事件流、执行记录与恢复
 ├── agent/     Pi SDK 集成和只读工具

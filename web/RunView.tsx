@@ -158,7 +158,7 @@ export function RunView({
       <div className="user-message">{start.text}</div>
       <div className="assistant-label">
         <img width="25" height="25" src="/mark.svg" alt="" />
-        TinyRSIAgent
+        CuaAgentRSI
         <span>{start.modelId}</span>
       </div>
       <div className="response">

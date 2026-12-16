@@ -33,7 +33,7 @@ test("AC1, AC2, AC7 · configure, switch model, switch sessions and restore", as
   await expect(page.getByLabel("输入消息")).toHaveValue(/README/);
   await expect(page.getByTitle("发送")).toBeDisabled();
   await page.getByText("查看配置").click();
-  await expect(page.getByRole("dialog")).toContainText("TINYRSI_MODELS");
+  await expect(page.getByRole("dialog")).toContainText("CUA_AGENT_RSI_MODELS");
   await app.restart();
   await page.getByText("重新加载配置").click();
   await send(page, "first marker");
