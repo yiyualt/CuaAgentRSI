@@ -77,7 +77,7 @@ CuaAgentRSI/
 
 ### macOS 准备与失败恢复
 
-跟随 [macOS 提供方](https://github.com/deepseek-ai/deepseek-harness/blob/181d6850adc0aee018af2e4d66def7f42f23e3be/packages/computer-use/cua-macos/README.zh.md) 准备 `DSH Computer Use Dev.app`。核对受管源码依赖、Swift、Python、构建目录、临时签名和宿主实际使用的辅助程序。上游原生构建默认超时 300 秒，现有启动器等候 60 秒。分开判断 Web 就绪与 CUA 可用，优先在启用时异步准备。验证已开启状态的冷启动，避免等待构建时误杀整个服务。
+继续使用受管源码中的 [macOS 提供方](https://github.com/deepseek-ai/deepseek-harness/blob/181d6850adc0aee018af2e4d66def7f42f23e3be/packages/computer-use/cua-macos/README.zh.md)。只从 [npm 锁定的可选依赖](../../package.json) 取官方签名的 `DSH Computer Use.app`。由 [启动检查](../../scripts/computer-use.mjs) 核对提供方版本、处理器架构、发布清单、应用标识和 DeepSeek 签名团队，通过原生 `helperPath` 加载。升级 DSH 时同步核对辅助程序版本。包缺失或检查失败时停用该提供方，普通对话继续可用，不回退到本地编译的 Dev 应用。
 
 系统权限由用户在 macOS 中授予。通过原生面板确认辅助功能和屏幕录制状态，重建导致权限失效时重新检查。准备失败时保留聊天、开关和重试路径，不伪造可用状态。不得自动改动系统设置、创建证书或授予访问权。
 

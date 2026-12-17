@@ -1,6 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, writeFileSync, rmSync, realpathSync, existsSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  writeFileSync,
+  rmSync,
+  realpathSync,
+  existsSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { checkAction, desktopController } from "../production/plugins/computer-use.mjs";
@@ -8,10 +16,58 @@ import { restrict } from "../production/plugins/gateway.mjs";
 import { createServer } from "node:http";
 import { once } from "node:events";
 import { adaptTools, providers } from "../production/plugins/provider.mjs";
-import { toolNames } from "../production/configs/web.mjs";
+import { profile, toolNames } from "../production/configs/web.mjs";
+import { releaseHelper } from "../scripts/computer-use.mjs";
 import { seedComputerUse } from "../scripts/web.mjs";
-import { source } from "../scripts/source.mjs";
+import { root, source } from "../scripts/source.mjs";
 import { projector } from "../production/plugins/trajectory/events.mjs";
+
+test("缺少正式辅助程序时停用 macOS 提供方，避免触发源码版构建", () => {
+  const config = profile("/home", {}, false);
+  const id = process.platform === "darwin" ? "cua-macos" : "cua-runtime";
+  assert.equal(config.find((row) => row.id === id).disabled, true);
+  assert.throws(() => releaseHelper("/missing", "/missing", "../arm64"), /处理器/);
+});
+
+test(
+  "官方辅助程序通过架构与签名检查，DSH 使用完整路径且保留原生输入审批",
+  { skip: process.platform !== "darwin" || !existsSync(join(source, "packages/computer-use/cua-macos")) },
+  () => {
+    const path = releaseHelper();
+    assert.ok(
+      path.startsWith(
+        join(root, "node_modules/@deepseek-ai/dsh-cua-macos/native/bin/darwin-" + process.arch) + "/",
+      ),
+    );
+    assert.match(path, /\/[a-f0-9]{64}\/DSH Computer Use\.app\/Contents\/MacOS\/dsh-cua-native$/);
+    const row = profile("/home", {}, false, [], path).find((entry) => entry.id === "cua-macos");
+    assert.ok(!row.disabled);
+    assert.equal(row.config.helperPath, path);
+    assert.equal(row.config.requireSystemInputApproval, true);
+  },
+);
+
+test("拒绝不同版本或与架构清单不一致的发布包", (t) => {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), "01CuaManifest-")));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const name = "@deepseek-ai/dsh-cua-macos";
+  const version = JSON.parse(readFileSync(join(root, "package.json"), "utf8")).optionalDependencies[name];
+  const manifest = {
+    version,
+    teamId: "NAN929V4UM",
+    applications: [{ architecture: "arm64", bundle: "a".repeat(64) }],
+  };
+  const save = (file, data) => writeFileSync(join(dir, file), JSON.stringify(data));
+  save("package.json", { name, version });
+  save("cua-helper.json", { ...manifest, version: "0.0.0" });
+  assert.throws(() => releaseHelper(dir, dir, "arm64"), /不匹配/);
+  save("cua-helper.json", manifest);
+  mkdirSync(join(dir, "native/bin/darwin-arm64"), { recursive: true });
+  for (const bundle of ["../dev", "b".repeat(64)]) {
+    save("native/bin/darwin-arm64/current.json", { bundle });
+    assert.throws(() => releaseHelper(dir, dir, "arm64"), /清单无效/);
+  }
+});
 
 test(
   "工作区首次默认关闭，不重置已有许可或改写其他设置",

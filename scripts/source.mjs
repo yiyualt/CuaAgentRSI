@@ -189,8 +189,7 @@ export function runtime(dir) {
 }
 function fingerprint(dir, pin) {
   const { loader, cli } = runtime(dir);
-  // The Swift executable is built on demand. Check its JS entry points
-  // separately so a previously verified web build can be reused.
+  // The signed macOS helper is resolved separately at Web startup.
   if (process.platform === "darwin") {
     for (const part of [
       "client/ui-plugin-manager/lib/client.js",

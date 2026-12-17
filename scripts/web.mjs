@@ -17,6 +17,7 @@ import {
 import { dirname, join, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { root, source, vendor, runtime } from "./source.mjs";
+import { releaseHelper } from "./computer-use.mjs";
 import { models } from "../production/configs/models.mjs";
 import { persona, profile } from "../production/configs/web.mjs";
 import { check, digest } from "../production/plugins/workspace.mjs";
@@ -119,8 +120,16 @@ export async function web(
         config: { version: productVersion(root, pin, persona), models: modelVersions(catalog) },
       });
     }
-    if (process.platform === "darwin") seedComputerUse(home);
-    const config = [...profile(home, route.providers, open, extras), ...overrides];
+    let helperPath;
+    if (process.platform === "darwin") {
+      seedComputerUse(home);
+      try {
+        helperPath = releaseHelper();
+      } catch {
+        console.warn("未找到匹配且签名有效的 DSH Computer Use.app。电脑操作已停用，请运行 npm ci 后重启。");
+      }
+    }
+    const config = [...profile(home, route.providers, open, extras, helperPath), ...overrides];
     writeFileSync(patch, JSON.stringify(config), {
       flag: "wx",
       mode: 0o600,
@@ -180,8 +189,7 @@ export async function web(
       console.log("DSH Web", url.origin, "本机登录链接保存在", login);
       onReady?.({ url: url.href, home, pid: child.pid });
     }
-    // On cold starts DSH can spend up to five minutes building its Swift helper.
-    timer = setTimeout(stop, 360000);
+    timer = setTimeout(stop, 60000);
     child.on("message", (msg) => {
       if (msg?.type === "cua-availability") route.setComputerUse(msg.enabled === true);
       if (msg?.type === "policy-ready") {

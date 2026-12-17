@@ -19,5 +19,8 @@
   },
   "devDependencies": {
     "playwright": "1.61.1"
+  },
+  "optionalDependencies": {
+    "@deepseek-ai/dsh-cua-macos": "0.3.0-rc.3"
   }
 }

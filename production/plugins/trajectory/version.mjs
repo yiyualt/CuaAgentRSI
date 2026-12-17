@@ -54,6 +54,8 @@ export function productVersion(root, pin, persona) {
         "production/plugins/computer-settings.js",
         "production/plugins/package.json",
         "scripts/web.mjs",
+        "scripts/computer-use.mjs",
+        "package.json",
         "production/plugins/trajectory/host.mjs",
         "production/plugins/trajectory/client.js",
         "production/plugins/trajectory/events.mjs",
