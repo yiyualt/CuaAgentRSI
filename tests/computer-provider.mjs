@@ -5,6 +5,9 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { appendFileSync } from "node:fs";
 import { createInterface } from "node:readline";
+const { GUIDANCE } = await import(
+  pathToFileURL(join(process.env.CUA_SOURCE, "packages/computer-use/cua-macos/lib/index.js"))
+);
 const { installCua, CuaConfig } = await import(
   pathToFileURL(join(process.env.CUA_SOURCE, "packages/computer-use/cua/lib/index.js"))
 );
@@ -100,11 +103,21 @@ export function apply(ctx) {
     createChannel,
     acceptsPidSelector: true,
     permissionParameters: () => ({}),
-    getGuidance: () => "Use accessibility.",
+    getGuidance: () => GUIDANCE,
     capabilities: {
       platform: "macos",
       systemInput: true,
-      methods: ["getApp", "getState", "listWindows", "click", "typeText"],
+      methods: [
+        "getCapabilities",
+        "getApp",
+        "getState",
+        "listWindows",
+        "click",
+        "typeText",
+        "screenshot",
+        "toggleMouse",
+        "sendKeyEvent",
+      ],
       appLevelAccessibility: true,
       keyboard: ["app"],
       browser: false,

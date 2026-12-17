@@ -35,6 +35,8 @@ export function checkAction({ method, params } = {}, mode, vision) {
   if (mode === "read-only" && (!passive.has(method) || method === "listApps" || method === "findApps"))
     return "当前会话仅可查看，不能启动应用或发送输入。";
   if (method === "screenshot" && !vision) return "当前模型未启用图像输入，请使用 getState 读取界面。";
+  if (!vision && ("x" in params || "fromX" in params) && params.relative !== true)
+    return "当前模型仅支持控件 ID 或相对坐标，请先用 getState 核对目标。";
   if (inputs.has(method) && (!params.appHandle || !params.windowId))
     return "请先读取目标窗口并明确指定 appHandle 和 windowId。";
   if (method === "getState" && ((params.maxElements ?? 0) > 600 || (params.maxDepth ?? 0) > 24))
@@ -48,6 +50,30 @@ export function desktopController(ctx, vision = []) {
     active;
   const rounds = new WeakMap();
   const current = (agent) => ctx.permissionPresets.current(agent.session);
+  function acceptsImages(session) {
+    const route = session?.requestHeader()?.config;
+    return vision.some(([provider, model]) => provider === route?.provider && model === route?.model);
+  }
+  // Scope changes to DSH's own CUA section. Keep application consent,
+  // foreground input policy and all other prompt sections untouched.
+  ctx.on(
+    "system-prompt/assemble",
+    async (_assembly, { session }, next) => {
+      const assembly = await next();
+      const cua = assembly.sections.find((s) => s.name === "computer-use:dsh-cua");
+      if (!cua || acceptsImages(session)) return assembly;
+      cua.text = cua.text
+        .replace("Accessibility and Screen Recording permissions", "Accessibility permission")
+        .replace(/^## Screenshots\n[\s\S]*?(?=^## Simulated mouse)/m, "")
+        .replace(" or take its screenshot. Absolute pixel coordinates require a returned screenshot.", ".")
+        .replace("and are pixels in the latest returned screenshot by default", "and require relative: true")
+        .replace("current accessibility observation or screenshot", "current accessibility observation");
+      cua.text +=
+        "\n\nThis route supports text only. Use cua with method getState and params {appHandle, windowId} for both initial observation and verification. Use element IDs or relative coordinates from a fresh observation. If the target is missing, report the limitation. Never request screen recording for this route.";
+      return assembly;
+    },
+    { global: true },
+  );
   function availability(value) {
     enabled = value;
     generation++;
@@ -84,8 +110,7 @@ export function desktopController(ctx, vision = []) {
     const { agent } = exec,
       session = agent.session,
       round = rounds.get(session);
-    const route = session.requestHeader()?.config;
-    const image = vision.some(([provider, model]) => provider === route?.provider && model === route?.model);
+    const image = acceptsImages(session);
     if (
       !enabled ||
       !round ||

@@ -20,11 +20,14 @@ test(
     mkdirSync(workspace);
     const requests = [],
       outputs = [];
+    let guidance;
     const actions = [];
     const fake = createServer(async (req, res) => {
       let s = "";
       for await (const b of req) s += b;
       const body = JSON.parse(s);
+      if (body.tools.some((t) => t.function.name === "cua"))
+        guidance = body.messages.find((m) => m.role === "system")?.content;
       requests.push(body.tools.map((t) => t.function));
       const message = body.messages.at(-1);
       if (message.role === "tool") outputs.push(message.content);
@@ -156,6 +159,7 @@ test(
       const app = (selector) => ({ method: "getApp", params: { selector } });
       const read = (appHandle) => ({ method: "getState", params: { appHandle, windowId: "w" } });
       actions.push(
+        { method: "getCapabilities", params: {} },
         app("Browser"),
         read("Browser"),
         { method: "click", params: { appHandle: "Browser", windowId: "w", snapshotId: "s", elementId: "1" } },
@@ -185,7 +189,16 @@ test(
         });
       };
       const trace = await latest();
-      const tools = trace.steps.flatMap((s) => s.tools);
+      const [first, ...tools] = trace.steps.flatMap((s) => s.tools);
+      assert.equal(first.method, "getCapabilities");
+      assert.equal(first.outcome, "ok");
+      const reported = JSON.parse(outputs[0]);
+      assert.equal(reported.permissions.accessibility, true);
+      assert.equal(reported.permissions.screenRecording, false);
+      assert.ok(reported.methods.includes("getState"));
+      assert.doesNotMatch(outputs[0], /screenshot|toggleMouse|sendKeyEvent/i);
+      assert.match(guidance, /Use cua with method getState/);
+      assert.doesNotMatch(guidance, /getScreenshot\(|## Screenshots/);
       assert.deepEqual(
         tools.map((t) => t.method),
         ["getApp", "getState", "click", "getState", "getApp", "getState", "typeText", "getState"],
@@ -203,8 +216,9 @@ test(
       assert.match(outputs.at(-1), /PRIVATE_CODE/);
       assert.doesNotMatch(JSON.stringify(trace), /PRIVATE_/);
       assert.doesNotMatch(readFileSync(join(home, "rsi", "trajectory.sqlite"), "latin1"), /PRIVATE_/);
-      const schema = requests.at(-1).find((f) => f.name === "cua").parameters;
-      assert.doesNotMatch(JSON.stringify(schema), /"const":"(screenshot|toggleMouse|sendKeyEvent)"/);
+      const cua = requests.at(-1).find((f) => f.name === "cua");
+      assert.doesNotMatch(JSON.stringify(cua), /screenshot|toggleMouse|sendKeyEvent/i);
+      assert.match(JSON.stringify(cua.parameters), /"relative":\{[^{}]*"const":true/);
       const review = await page.context().newPage();
       await review.goto(new URL(url).origin);
       await review.getByText("RSI", { exact: true }).click();

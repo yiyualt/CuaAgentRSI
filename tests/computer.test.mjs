@@ -143,16 +143,46 @@ test("原生工具目录随插件和模型能力变化，关闭手动按下与�
   assert.throws(() => adaptTools([...catalog(), catalog()[0]], true, true));
   for (const vision of [true, false]) {
     const tools = catalog();
-    adaptTools(tools, true, vision);
+    const capabilities = {
+      methods: ["click", "screenshot", "toggleMouse", "sendKeyEvent"],
+      permissions: { accessibility: true, screenRecording: true },
+      coordinateSpace: "screenshot-pixels",
+    };
+    const content = JSON.stringify(capabilities);
+    const messages = [
+      { role: "user", content },
+      {
+        role: "assistant",
+        tool_calls: [
+          { id: "caps", function: { name: "cua", arguments: '{"method":"getCapabilities","params":{}}' } },
+          { id: "read", function: { name: "cua", arguments: '{"method":"getState","params":{}}' } },
+        ],
+      },
+      { role: "tool", tool_call_id: "read", content },
+      { role: "tool", tool_call_id: "caps", content },
+    ];
+    adaptTools(tools, true, vision, messages);
+    const projected = JSON.parse(messages.at(-1).content);
+    assert.equal(messages[0].content, content);
+    assert.equal(messages[2].content, content);
+    assert.deepEqual(projected.permissions, capabilities.permissions);
+    assert.equal(projected.coordinateSpace, vision ? capabilities.coordinateSpace : undefined);
+    assert.deepEqual(projected.methods, vision ? ["click", "screenshot"] : ["click"]);
     assert.deepEqual(
       tools.at(-1).function.parameters.oneOf.map((r) => r.properties.method.const),
-      vision ? ["click", "screenshot"] : ["click"],
+      projected.methods,
     );
   }
   for (const method of ["click", "show", "activate", "getApp", "launchApp", "typeText", "pressKey"])
     assert.ok(checkAction({ method, params: target }, "read-only", true));
   assert.equal(checkAction(read, "read-only", false), undefined);
   assert.ok(checkAction({ method: "screenshot", params: target }, "workspace-write", false));
+  assert.equal(checkAction({ method: "screenshot", params: target }, "workspace-write", true), undefined);
+  const pointer = { method: "click", params: { ...target, x: 50, y: 30 } };
+  assert.match(checkAction(pointer, "workspace-write", false), /相对坐标/);
+  assert.equal(checkAction(pointer, "workspace-write", true), undefined);
+  pointer.params.relative = true;
+  assert.equal(checkAction(pointer, "workspace-write", false), undefined);
   for (const method of ["sendKeyEvent", "toggleMouse", "runCode", "unknown"])
     assert.ok(checkAction({ method, params: target }, "danger-full-access", true));
   assert.ok(
@@ -205,6 +235,30 @@ function controller() {
     );
   return { desktop, action, newAgent, turn, events, facts, disable: () => off(), enable: () => mount() };
 }
+test("同一会话切换模型时只调整原生 CUA 的观察方式，保留其他说明和视觉模型的截图指引", async () => {
+  const { events, newAgent } = controller();
+  const { session } = newAgent("switch");
+  const text = "Consent required.\n## Screenshots\ngetScreenshot()\n## Simulated mouse\nKeep approval.";
+  for (const provider of ["text", "vision", "text"]) {
+    session.requestHeader = () => ({ config: { provider, model: "model" } });
+    const assembly = {
+      sections: [
+        { name: "computer-use:dsh-cua", text },
+        { name: "other", text },
+      ],
+    };
+    await events["system-prompt/assemble"](assembly, { session }, async () => assembly);
+    const result = assembly.sections[0].text;
+    assert.equal(assembly.sections[1].text, text);
+    assert.match(result, /Consent required/);
+    assert.match(result, /Keep approval/);
+    if (provider === "vision") assert.equal(result, text);
+    else {
+      assert.match(result, /getState/);
+      assert.doesNotMatch(result, /getScreenshot/);
+    }
+  }
+});
 test("桌面独占、根会话限制、同轮串行及旧窗口和焦点失效", async () => {
   const { newAgent, action, turn, facts } = controller();
   const a = newAgent("a"),
