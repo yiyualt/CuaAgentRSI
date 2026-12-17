@@ -141,12 +141,11 @@ test("网页限制协议、目标域名、凭据和实际连接地址", () => {
   assert.equal(permitted("198.18.1.1", true), true);
   assert.equal(permitted("93.184.216.34"), true);
 });
-test("网页只发一次匿名请求，限制响应大小，拒绝跳转和非文本", async (t) => {
+test("网页匿名请求限制响应大小，拒绝非文本", async (t) => {
   const url = "https://example.com/";
   const responses = [
     [200, "text/html", "<title>Test</title>"],
     [200, "application/json", "a".repeat(300000)],
-    [302, "text/plain", ""],
     [200, "image/jpeg", "binary"],
   ];
   const get = t.mock.method(https, "get", (target, options, callback) => {
@@ -157,16 +156,80 @@ test("网页只发一次匿名请求，限制响应大小，拒绝跳转和非�
     const [statusCode, type, body] = responses.shift();
     const response = Readable.from([Buffer.from(body)]);
     response.statusCode = statusCode;
-    response.headers = { "content-type": type, location: "https://another.example/" };
+    response.headers = { "content-type": type };
     callback(response);
     return response;
   });
   assert.equal((await fetchPage({ url })).body.kind, "html");
   const long = await fetchPage({ url });
   assert.ok(long.truncated && long.body.content.length === 256 * 1024);
-  await assert.rejects(fetchPage({ url }), /重定向/);
   await assert.rejects(fetchPage({ url }), /文本/);
-  assert.equal(get.mock.callCount(), 4);
+  assert.equal(get.mock.callCount(), 3);
+});
+test("网页逐跳校验 HTTPS，保留查询参数，限制循环、次数和总超时", async (t) => {
+  const url = "https://wttr.in/Shanghai?format=%D";
+  const responses = [
+    [301, "/next?format=%D"],
+    [302, "?format=3#preview"],
+    [303, "//weather.example.org/today"],
+    [307, "./tomorrow"],
+    [308, "https://weather.example.org/end"],
+    [200],
+  ];
+  const requests = [];
+  const stop = new AbortController();
+  t.mock.method(https, "get", (target, options, callback) => {
+    const [statusCode, location] = responses.shift();
+    requests.push([target.href, options]);
+    const response = Readable.from([Buffer.from(statusCode === 200 ? "final" : "intermediate")]);
+    response.statusCode = statusCode;
+    response.headers = { location, "content-type": "text/plain", "set-cookie": "secret=x" };
+    if (location === "/cancel") stop.abort();
+    callback(response);
+    return response;
+  });
+  const page = await fetchPage({ url });
+  assert.equal(page.url, "https://weather.example.org/end");
+  assert.equal(page.body.content, "final");
+  assert.deepEqual(
+    requests.map(([href]) => href),
+    [
+      url,
+      "https://wttr.in/next?format=%D",
+      "https://wttr.in/next?format=3",
+      "https://weather.example.org/today",
+      "https://weather.example.org/tomorrow",
+      page.url,
+    ],
+  );
+  for (const [, options] of requests) {
+    assert.equal(options.signal, requests[0][1].signal);
+    assert.equal(options.lookup, requests[0][1].lookup);
+    assert.equal(typeof options.lookup, "function");
+    assert.deepEqual(Object.keys(options.headers).sort(), ["Accept-Encoding", "User-Agent"]);
+  }
+  for (const location of [
+    undefined,
+    "",
+    "http://wttr.in",
+    "https://10.1.1.1",
+    "//localhost/private",
+    "https://user:pass@host.example.org",
+    "https://host.example.org:8080",
+    "file:///tmp/data",
+  ]) {
+    const count = requests.length;
+    responses.push([302, location]);
+    await assert.rejects(fetchPage({ url }), /跳转/);
+    assert.equal(requests.length, count + 1);
+  }
+  responses.push([302, "/two"], [302, url]);
+  await assert.rejects(fetchPage({ url }), /循环/);
+  for (let i = 0; i < 6; i++) responses.push([302, "/" + i]);
+  await assert.rejects(fetchPage({ url }), /超过 5 次/);
+  responses.push([307, "/cancel"]);
+  await assert.rejects(fetchPage({ url }, stop.signal), { name: "AbortError" });
+  assert.equal(responses.length, 0);
 });
 test("文件内容与预览不同、审批期间变更和旧决定均不能写回", (t) => {
   const { root, view } = sample(t);

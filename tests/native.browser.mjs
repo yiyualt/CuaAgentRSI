@@ -26,7 +26,7 @@ const submit = async (page, text) => {
   await editor(page).fill(text);
   await editor(page).press("Enter");
 };
-const allow = (page) => page.getByRole("button", { name: "Allow once", exact: true });
+const allow = (page) => page.getByRole("button", { name: "Allow", exact: true });
 const visible = (page, text) => page.getByText(text, { exact: true }).last().waitFor({ state: "visible" });
 
 test("原生 Web、会话、审批与侧栏插件", { timeout: 1200000 }, async (t) => {
@@ -207,6 +207,10 @@ test("原生 Web、会话、审批与侧栏插件", { timeout: 1200000 }, async 
   }
   const reject = () => page.getByRole("button", { name: "Reject", exact: true }).click();
   const accept = () => allow(page).click();
+  const remember = async (decision) => {
+    await page.getByText("Remember my choice", { exact: true }).click();
+    await decision();
+  };
   const read = ["read", { file_path: "demo.txt" }];
   assert.match(await issue("search", ["glob", { pattern: "*.txt" }]), /demo.txt/);
   assert.ok((await issue("grep-demo", ["grep", { pattern: "bad" }])).includes(marker));
@@ -278,7 +282,8 @@ test("原生 Web、会话、审批与侧栏插件", { timeout: 1200000 }, async 
   await editor(page).waitFor();
   if (process.platform === "darwin") {
     assert.doesNotMatch(await issue("deny-test", command("npm test"), reject), /TEST_OK/);
-    assert.match(await issue("run-test", command("npm test"), accept), /TEST_OK 0/);
+    assert.match(await issue("run-test", command("npm test"), () => remember(accept)), /TEST_OK 0/);
+    assert.match(await issue("same-command", command("npm test")), /TEST_OK 0/);
   }
   await issue("changed", ["write", { file_path: "demo.txt", content: "unsafe" }], async () => {
     writeFileSync(file, "someone else");
@@ -305,8 +310,9 @@ test("原生 Web、会话、审批与侧栏插件", { timeout: 1200000 }, async 
   const list = ["desktop_read", { operation: "list", path: "." }];
   const note = ["desktop_read", { operation: "read", path: "note.txt" }];
   assert.doesNotMatch(await issue("deny-desktop", list, reject, "列出目录中的名称"), /note.txt/);
-  const names = await issue("desktop-list", list, accept, "列出目录中的名称");
+  const names = await issue("desktop-list", list, () => remember(accept), "列出目录中的名称");
   assert.match(names, /note.txt/);
+  assert.match(await issue("desktop-list-again", list), /note.txt/);
   assert.doesNotMatch(names, /config.local|01Desktop/);
   assert.ok(!JSON.stringify(requests).includes(desktopText));
   assert.ok((await issue("desktop-text", note, accept, "桌面/note.txt")).includes(desktopText));
@@ -316,11 +322,21 @@ test("原生 Web、会话、审批与侧栏插件", { timeout: 1200000 }, async 
   assert.equal(readTrace.steps[0].tools[0].approvals[0].outcome, "allowed-once");
   assert.ok(!JSON.stringify(readTrace).includes(desktopText));
   const url = "https://example.com/";
-  await issue("deny-web", ["web_fetch", { url }], reject, "访问网页 " + url);
+  await issue("deny-web", ["web_fetch", { url }], () => remember(reject), "访问网页 " + url);
+  await issue("deny-same-site", ["web_fetch", { url: url + "index.html" }]);
   const webTrace = await traces(page, "trace?traceId=" + (await traces()).items[0].traceId);
   assert.equal(webTrace.steps[0].tools[0].name, "web_fetch");
   assert.equal(webTrace.steps[0].tools[0].outcome, "rejected");
   assert.ok(!JSON.stringify(webTrace).includes(url));
+  await issue(
+    "different-site",
+    ["web_fetch", { url: "https://example.org/" }],
+    reject,
+    "https://example.org/",
+  );
+  await page.reload();
+  await visible(page, "start-different-site");
+  await issue("reset-after-refresh", list, () => remember(accept), "列出目录中的名称");
   await page.getByRole("button", { name: "Select model, current alpha", exact: true }).click();
   await page.getByText("Model", { exact: true }).last().click();
   await page.getByText("beta", { exact: true }).last().click();
@@ -342,10 +358,12 @@ test("原生 Web、会话、审批与侧栏插件", { timeout: 1200000 }, async 
   await page.getByText("search", { exact: true }).first().click();
   await visible(page, "start-recall");
   await issue("after-restart");
+  await issue("reset-after-restart", list, () => remember(accept), "列出目录中的名称");
   assert.ok(JSON.stringify(requests.at(-1).body.messages).includes(marker));
   await page.getByText("New Session", { exact: true }).first().click();
   await visible(page, "Into the Unknown");
   await page.getByRole("button", { name: "Select model, current alpha", exact: true }).waitFor();
+  assert.doesNotMatch(await issue("separate-session", list, reject, "列出目录中的名称"), /note.txt/);
   action = undefined;
   answer = "hold";
   await submit(page, "stop-this");

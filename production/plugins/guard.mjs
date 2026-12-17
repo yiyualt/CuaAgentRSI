@@ -19,8 +19,8 @@ export const inject = [
 export const lifetime = 300000;
 export function describe(root, action) {
   const preview = action.preview;
-  if (preview.access) return preview.access + "\n仅本次有效，结果将发送给当前模型。";
-  const header = "仅允许本次操作，五分钟内有效。目录 " + root + "\n";
+  if (preview.access) return preview.access + "\n结果将发送给当前模型。";
+  const header = "目录 " + root + "\n";
   if (preview.command) return header + "命令 " + preview.command;
   return (
     header +
@@ -40,13 +40,24 @@ export function apply(ctx) {
   ctx.web.registerFetchProvider({ id: "cua-https", available: () => true, fetch: fetchPage });
   const workspace = snapshot(root, process.cwd(), [process.env.CUA_VENDOR], true);
   install(ctx, root, (name, args) => {
-    if (name === "web_fetch") return { preview: { access: "访问网页 " + webUrl(args.url).href } };
+    if (name === "web_fetch") {
+      const url = webUrl(args.url);
+      return {
+        scope: "访问 " + url.origin,
+        preview: { access: "访问网页 " + url.href + "（含公开 HTTPS 跳转）" },
+      };
+    }
     if (name === "desktop_read") {
       const path = desktopPath(args);
       const action = args.operation === "list" ? "列出目录中的名称" : "读取文本文件";
-      return { preview: { access: action + " · 桌面" + (path === "." ? "" : "/" + path) } };
+      const access = action + " · 桌面" + (path === "." ? "" : "/" + path);
+      return { scope: access, preview: { access } };
     }
-    return workspace(name, args);
+    const action = workspace(name, args);
+    if (name === "bash") action.scope = "执行命令 " + action.preview.command;
+    if (name === "write") action.scope = "写入文件 " + action.path;
+    if (name === "edit") action.scope = "编辑文件 " + action.path;
+    return action;
   });
   process.send?.({ type: "policy-ready" });
 }
@@ -87,7 +98,12 @@ export function install(ctx, root, prepare) {
       if (!map) pending.set(exec.agent, (map = new Map()));
       if (map.has(exec.callId)) return deny;
       map.set(exec.callId, call);
-      return { kind: "ask", reason: describe(root, action) };
+      const detail = describe(root, action);
+      // The native card presents the complete request. Its audit reason identifies
+      // the narrow host-validated scope, independent of model-supplied descriptions.
+      if (action.scope)
+        return { kind: "ask", reason: action.scope, displayReason: { en: detail, zh: detail } };
+      return { kind: "ask", reason: detail };
     },
     { prepend: true },
   );

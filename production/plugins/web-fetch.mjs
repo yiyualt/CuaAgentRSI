@@ -3,8 +3,7 @@ import https from "node:https";
 import { BlockList, isIP } from "node:net";
 import { check } from "./workspace.mjs";
 
-// Only use DNS names on the default HTTPS port. No ambient cookies, proxy
-// headers or redirects: the preview describes exactly one outbound request.
+// Apply the same URL and socket checks to the initial request and each hop.
 export function webUrl(raw) {
   check(typeof raw === "string" && raw.length <= 2048 && !/[\s\\\p{C}]/u.test(raw));
   const url = new URL(raw);
@@ -49,10 +48,12 @@ function publicLookup(host, options, callback) {
   });
 }
 
-export async function fetchPage({ url }, signal) {
-  const target = webUrl(url);
-  const timeout = AbortSignal.timeout(15000);
-  const response = await new Promise((resolve, reject) => {
+const redirects = new Set([301, 302, 303, 307, 308]);
+const maxRedirects = 5;
+
+function request(target, signal) {
+  signal.throwIfAborted();
+  return new Promise((resolve, reject) => {
     https
       .get(
         target,
@@ -60,17 +61,48 @@ export async function fetchPage({ url }, signal) {
           agent: false,
           family: 4,
           lookup: publicLookup,
-          signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+          signal,
           headers: { "User-Agent": "CuaAgentRSI", "Accept-Encoding": "identity" },
         },
         resolve,
       )
       .on("error", reject);
   });
+}
+
+function destination(location, base) {
+  try {
+    check(location && location.trim() && !/[\\\p{C}]/u.test(location));
+    const target = new URL(location, base);
+    target.hash = "";
+    return webUrl(target.href);
+  } catch {
+    throw Error("网页跳转缺少有效目标，或目标不在允许的 HTTPS 范围内。");
+  }
+}
+
+export async function fetchPage({ url }, signal) {
+  let target = webUrl(url);
+  const timeout = AbortSignal.timeout(15000);
+  const budget = signal ? AbortSignal.any([signal, timeout]) : timeout;
+  const visited = new Set();
+  while (true) {
+    if (visited.has(target.href)) throw Error("网页出现循环跳转。");
+    if (visited.size > maxRedirects) throw Error("网页重定向超过 5 次。");
+    visited.add(target.href);
+    const response = await request(target, budget);
+    if (!redirects.has(response.statusCode)) return readPage(response, target);
+    // Never forward a redirect body, credentials, cookies or a referrer.
+    response.destroy();
+    target = destination(response.headers.location, target);
+  }
+}
+
+async function readPage(response, target) {
   try {
     const statusCode = response.statusCode;
     const type = response.headers["content-type"]?.split(";")[0].trim().toLowerCase();
-    if (statusCode >= 300 && statusCode < 400) throw Error("该网页要求重定向，请确认最终网址。");
+    if (statusCode >= 300 && statusCode < 400) throw Error("网页返回不支持的响应状态 " + statusCode);
     if (!type || !/^(text\/|application\/(?:json|xml|xhtml\+xml)$)/.test(type))
       throw Error("仅支持文本、HTML、JSON 和 XML 网页。");
     const limit = 256 * 1024;

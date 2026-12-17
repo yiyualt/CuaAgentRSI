@@ -49,7 +49,7 @@ export async function providers(entries, home, signal) {
         if (fn.name === "read") fn.description = "Read UTF-8 text using only a relative file_path.";
         if (fn.name === "web_fetch")
           fn.description =
-            "Fetch one public HTTPS URL with one-time approval. No redirects, credentials or local addresses.";
+            "Fetch a public HTTPS URL, following up to five public HTTPS redirects. No credentials or local addresses.";
       }
       const body = { model: id, stream, messages, tools, max_tokens: model.maxTokens };
       if (model.includeUsage) body.stream_options = { include_usage: true };
