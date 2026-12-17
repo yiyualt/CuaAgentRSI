@@ -15,7 +15,7 @@ export async function apply(ctx) {
     defineTool({
       name: "desktop_read",
       description:
-        "With approval, list a single Desktop directory or read a UTF-8 text file up to 32 KiB. Hidden, credential and linked paths are restricted.",
+        "List a single Desktop directory or read a UTF-8 text file up to 32 KiB. Hidden, credential and linked paths are restricted.",
       parameters: {
         operation: { type: "string", required: true, enum: ["list", "read"] },
         path: {

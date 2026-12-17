@@ -42,7 +42,6 @@ export function productVersion(root, pin, persona) {
   const policies = ["workspace", "gateway", "sandbox", "guard", "desktop", "web-fetch"].map(
     (v) => "production/plugins/" + v + ".mjs",
   );
-  policies.push("production/plugins/approval.js", "production/plugins/package.json");
   const version = {
     product: {
       commit,

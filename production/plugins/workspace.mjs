@@ -164,7 +164,7 @@ export function snapshot(root, view, excluded = [], fresh = false) {
             args.command,
           ),
       );
-      return { path: ".", preview: { command: args.command } };
+      return { path: "." };
     }
     if (name === "glob" || name === "grep") {
       const path = !args.path || args.path === "." ? "." : relative(args.path);
@@ -206,7 +206,6 @@ export function snapshot(root, view, excluded = [], fresh = false) {
     const verify = () => check(inspect(root, path).stamp === prior.stamp);
     return {
       path,
-      preview: { before: prior.body, after, stamp: prior.body === null ? null : digest(prior.body) },
       verify,
       commit() {
         check(inspect(view, path).body === after);

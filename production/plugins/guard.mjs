@@ -1,5 +1,5 @@
 import { writeFileSync, rmSync } from "node:fs";
-import { restrict } from "./gateway.mjs";
+import { presets, restrict } from "./gateway.mjs";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { check, desktopPath, digest, snapshot } from "./workspace.mjs";
@@ -13,24 +13,24 @@ export const inject = [
   "approval",
   "typertGateway",
   "connection",
-  "sessionQuery",
+  "permissionPresets",
   "web",
 ];
 export const lifetime = 300000;
-export function describe(root, action) {
-  const preview = action.preview;
-  if (preview.access) return preview.access + "\n结果将发送给当前模型。";
-  const header = "目录 " + root + "\n";
-  if (preview.command) return header + "命令 " + preview.command;
-  return (
-    header +
-    "文件 " +
-    action.path +
-    "\n修改前\n" +
-    (preview.before ?? "（新文件）") +
-    "\n修改后\n" +
-    preview.after
-  );
+
+// Native tools keep DSH's own permission checks. The separate Desktop reader
+// accesses data outside the session workspace and uses DSH's approval service.
+function prepare(workspace, name, args) {
+  if (name === "web_fetch") {
+    webUrl(args.url);
+    return {};
+  }
+  if (name === "desktop_read") {
+    const path = desktopPath(args);
+    const action = args.operation === "list" ? "列出目录中的名称" : "读取文本文件";
+    return { externalRead: action + " · 桌面" + (path === "." ? "" : "/" + path) };
+  }
+  return workspace(name, args);
 }
 
 export function apply(ctx) {
@@ -39,30 +39,12 @@ export function apply(ctx) {
   const root = process.env.CUA_ROOT;
   ctx.web.registerFetchProvider({ id: "cua-https", available: () => true, fetch: fetchPage });
   const workspace = snapshot(root, process.cwd(), [process.env.CUA_VENDOR], true);
-  install(ctx, root, (name, args) => {
-    if (name === "web_fetch") {
-      const url = webUrl(args.url);
-      return {
-        scope: "访问 " + url.origin,
-        preview: { access: "访问网页 " + url.href + "（含公开 HTTPS 跳转）" },
-      };
-    }
-    if (name === "desktop_read") {
-      const path = desktopPath(args);
-      const action = args.operation === "list" ? "列出目录中的名称" : "读取文本文件";
-      const access = action + " · 桌面" + (path === "." ? "" : "/" + path);
-      return { scope: access, preview: { access } };
-    }
-    const action = workspace(name, args);
-    if (name === "bash") action.scope = "执行命令 " + action.preview.command;
-    if (name === "write") action.scope = "写入文件 " + action.path;
-    if (name === "edit") action.scope = "编辑文件 " + action.path;
-    return action;
-  });
+  install(ctx, workspace);
   process.send?.({ type: "policy-ready" });
 }
 
-export function install(ctx, root, prepare) {
+export function install(ctx, workspace) {
+  const current = (exec) => ctx.permissionPresets.current(exec.agent.session);
   const pending = new WeakMap();
   const grants = new WeakSet();
   const calls = new WeakMap();
@@ -83,27 +65,30 @@ export function install(ctx, root, prepare) {
         exec.agent.session.header.cwd !== process.cwd()
       )
         return deny;
+      const mode = current(exec);
+      if (!presets.has(mode)) return deny;
+      if (mode === "read-only" && (exec.name === "write" || exec.name === "edit"))
+        return { kind: "deny", reason: "当前会话仅可查看，无法修改文件。" };
       let action;
       try {
-        action = prepare(exec.name, exec.arguments);
+        action = prepare(workspace, exec.name, exec.arguments);
       } catch {
         return deny;
       }
       const result = await next();
       if (result.kind === "deny") return result;
-      const call = { action, args: structuredClone(exec.arguments), until: Date.now() + lifetime };
+      const ask =
+        result.kind === "ask" || (action.externalRead !== undefined && mode !== "danger-full-access");
+      const call = { action, mode, args: structuredClone(exec.arguments), authorized: !ask };
       calls.set(exec, call);
-      if (!action.preview) return result;
+      if (!ask) return result;
+      call.until = Date.now() + lifetime;
       let map = pending.get(exec.agent);
       if (!map) pending.set(exec.agent, (map = new Map()));
       if (map.has(exec.callId)) return deny;
       map.set(exec.callId, call);
-      const detail = describe(root, action);
-      // The native card presents the complete request. Its audit reason identifies
-      // the narrow host-validated scope, independent of model-supplied descriptions.
-      if (action.scope)
-        return { kind: "ask", reason: action.scope, displayReason: { en: detail, zh: detail } };
-      return { kind: "ask", reason: detail };
+      if (result.kind === "ask") return result;
+      return { kind: "ask", reason: action.externalRead + "。结果将发送给当前模型。" };
     },
     { prepend: true },
   );
@@ -148,17 +133,18 @@ export function install(ctx, root, prepare) {
       calls.delete(exec);
       check(call && isDeepStrictEqual(call.args, exec.arguments));
       const { action } = call;
-      if (action.preview) check(call.authorized && Date.now() < call.until);
+      check(call.authorized && call.mode === current(exec));
+      if (call.until) check(Date.now() < call.until);
       exec.signal?.throwIfAborted();
       action.verify?.();
-      if (action.preview && !action.preview.access)
+      if (action.commit || exec.name === "bash")
         writeFileSync(marker(exec.agent.session, exec.callId), exec.name, { mode: 0o600, flag: "wx" });
       if (action.commit) grants.add(exec);
       try {
         const result = await next();
         if (action.commit && !result.isError) {
           exec.signal?.throwIfAborted();
-          check(!grants.has(exec));
+          check(!grants.has(exec) && call.mode === current(exec));
           action.commit();
         }
         return result;

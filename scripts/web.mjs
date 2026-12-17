@@ -110,7 +110,6 @@ export async function web(pin, signal, { env = process.env, plugins = [], onRead
           DSH_HOME: home,
           TSX_TSCONFIG_PATH: join(source, "tsconfig.json"),
           DSH_PRIMARY_RUNTIME: "",
-          DSH_PERMISSION_MODE: "workspace-write",
           LANG: "en_US.UTF-8",
           CUA_ROOT: workspace,
           CUA_DESKTOP: resolve(env.CUA_AGENT_RSI_DESKTOP || join(homedir(), "Desktop")),

@@ -231,15 +231,13 @@ test("网页逐跳校验 HTTPS，保留查询参数，限制循环、次数和�
   await assert.rejects(fetchPage({ url }, stop.signal), { name: "AbortError" });
   assert.equal(responses.length, 0);
 });
-test("文件内容与预览不同、审批期间变更和旧决定均不能写回", (t) => {
+test("工作区只写回预期内容，拒绝重复提交和已变更的目标", (t) => {
   const { root, view } = sample(t);
   const path = join(root, "demo"),
     copy = join(view, "demo");
   writeFileSync(path, "original");
   const prepare = snapshot(root, view);
   const action = prepare("edit", { file_path: "demo", old_string: "original", new_string: "new" });
-  assert.equal(action.preview.before, "original");
-  assert.equal(action.preview.after, "new");
   assert.throws(action.commit);
   writeFileSync(copy, "new");
   action.commit();
@@ -295,6 +293,39 @@ test("阻止原生客户端从终端、工作区、设置和附件绕过工具�
   }
   assert.equal(await gateway.prepareInvocation({ namespace: "session", method: "list" }), true);
 });
+test("网关仅开放 DSH 权限目录、权限命令和新会话默认权限", async () => {
+  const gateway = { prepareInvocation: () => true };
+  restrict(gateway);
+  const command = (line, submittedAttachments = []) =>
+    gateway.prepareInvocation({
+      namespace: "commands",
+      method: "execute",
+      args: { agentId: "test", line, submittedAttachments },
+    });
+  const op = (value) => ({ op: "set", path: ["defaultPreset"], value });
+  const mutate = (ops, ns = "permission", expectedRevision = 0) =>
+    gateway.prepareInvocation({
+      namespace: "settings",
+      method: "mutate",
+      args: { ns, ops, expectedRevision },
+    });
+  assert.equal(await gateway.prepareInvocation({ namespace: "permissionPresets", method: "catalog" }), true);
+  assert.equal(await command("/permission"), true);
+  for (const mode of ["read-only", "workspace-write", "danger-full-access"]) {
+    assert.equal(await command("/permission " + mode), true);
+    assert.equal(await mutate([op(mode)]), true);
+  }
+  for (const line of ["/other", "/permission unknown", "/permission read-only\n/other"])
+    await assert.rejects(command(line));
+  await assert.rejects(command("/permission read-only", [{}]));
+  const change = op("read-only");
+  await assert.rejects(mutate([change], "models"));
+  await assert.rejects(mutate([change], "permission", null));
+  await assert.rejects(mutate([op("unknown")]));
+  await assert.rejects(mutate([change, change]));
+  await assert.rejects(mutate([{ ...change, path: ["another"] }]));
+  await assert.rejects(mutate([{ ...change, op: "remove" }]));
+});
 test("测试摘要只从同轮事件提取允许的字段", () => {
   const events = [
     ["turn/start", { turn: 1 }],
@@ -312,10 +343,44 @@ test("测试摘要只从同轮事件提取允许的字段", () => {
   assert.equal(result.end, "completed");
 });
 
-test("审批只接受首个决定，五分钟到期，拒绝、停止或重启后均失效", async (t) => {
-  const { root, dir } = sample(t);
+test("公开 HTTPS 读取遵循 DSH 当前决定，保留原生拒绝和审批", async () => {
+  const hooks = {};
+  let mode;
+  install({
+    permissionPresets: { current: () => mode },
+    on(id, handler) {
+      hooks[id] = handler;
+    },
+  });
+  const agent = { session: { header: { cwd: process.cwd() } } };
+  const call = (callId) => ({
+    agent,
+    callId,
+    name: "web_fetch",
+    arguments: { url: "https://wttr.in/Shanghai?format=3" },
+  });
+  const pre = hooks["tools/pre-execute"];
+  const allow = () => ({ kind: "allow" });
+  for (mode of ["read-only", "workspace-write", "danger-full-access"]) {
+    const exec = call(mode);
+    assert.equal((await pre(exec, allow)).kind, "allow");
+    assert.equal(await hooks["tools/execute"](exec, () => "ok"), "ok");
+    assert.equal((await pre(call("deny"), () => ({ kind: "deny" }))).kind, "deny");
+  }
+  mode = "workspace-write";
+  const pending = call("ask");
+  const ask = { kind: "ask", reason: "native policy" };
+  assert.deepEqual(await pre(pending, () => ask), ask);
+  await assert.rejects(hooks["tools/execute"](pending, () => "unexpected"));
+  mode = "unknown";
+  assert.equal((await pre(call("other"), allow)).kind, "deny");
+});
+test("桌面审批只接受首个决定，过期、切换权限、拒绝、停止或重启后均失效", async (t) => {
+  const { dir } = sample(t);
+  let mode = "workspace-write";
   const hooks = {},
     ctx = {
+      permissionPresets: { current: () => mode },
       on: (id, handler) => {
         hooks[id] = handler;
       },
@@ -326,8 +391,7 @@ test("审批只接受首个决定，五分钟到期，拒绝、停止或重启�
     if (old === undefined) delete process.env.DSH_HOME;
     else process.env.DSH_HOME = old;
   });
-  const prepare = () => ({ preview: { command: "npm test" } });
-  install(ctx, root, prepare);
+  install(ctx);
   const agent = { session: { id: "agent", header: { cwd: process.cwd() } } };
   let runs = 0,
     now = 100;
@@ -338,7 +402,13 @@ test("审批只接受首个决定，五分钟到期，拒绝、停止或重启�
   };
   async function request(callId) {
     const abort = new AbortController();
-    const exec = { agent, name: "bash", callId, arguments: { command: "npm test" }, signal: abort.signal };
+    const exec = {
+      agent,
+      name: "desktop_read",
+      callId,
+      arguments: { operation: "list", path: "." },
+      signal: abort.signal,
+    };
     const result = await hooks["tools/pre-execute"](exec, () => ({ kind: "allow" }));
     assert.equal(result.kind, "ask");
     const decide = (answer) =>
@@ -351,6 +421,10 @@ test("审批只接受首个决定，五分钟到期，拒绝、停止或重启�
   assert.deepEqual(races, ["allowed-once", "rejected"]);
   await one.dispatch();
   await assert.rejects(one.dispatch());
+  const changed = await request("changed");
+  await changed.decide("allowed-once");
+  mode = "read-only";
+  await assert.rejects(changed.dispatch());
   const stale = await request("expired");
   assert.equal(lifetime, 300000);
   now += lifetime;
@@ -364,7 +438,7 @@ test("审批只接受首个决定，五分钟到期，拒绝、停止或重启�
   stopped.abort.abort();
   await assert.rejects(stopped.dispatch());
   const restart = await request("restart");
-  install(ctx, root, prepare);
+  install(ctx);
   assert.equal(await restart.decide("allowed-once"), "rejected");
   await assert.rejects(restart.dispatch());
   assert.equal(runs, 1);

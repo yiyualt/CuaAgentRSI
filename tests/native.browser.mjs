@@ -26,7 +26,7 @@ const submit = async (page, text) => {
   await editor(page).fill(text);
   await editor(page).press("Enter");
 };
-const allow = (page) => page.getByRole("button", { name: "Allow", exact: true });
+const allow = (page) => page.getByRole("button", { name: "Allow once", exact: true });
 const visible = (page, text) => page.getByText(text, { exact: true }).last().waitFor({ state: "visible" });
 
 test("原生 Web、会话、审批与侧栏插件", { timeout: 1200000 }, async (t) => {
@@ -192,7 +192,7 @@ test("原生 Web、会话、审批与侧栏插件", { timeout: 1200000 }, async 
   assert.equal((await traces()).items.length, 0);
   assert.equal((await fetch(origin + "/api/cua/traces")).ok, false);
   const command = (command) => ["bash", { command, description: "test" }];
-  async function issue(name, tool, decision, target = workspace) {
+  async function issue(name, tool, decision, target) {
     console.log("测试", name);
     action = tool;
     answer = name;
@@ -207,10 +207,32 @@ test("原生 Web、会话、审批与侧栏插件", { timeout: 1200000 }, async 
   }
   const reject = () => page.getByRole("button", { name: "Reject", exact: true }).click();
   const accept = () => allow(page).click();
-  const remember = async (decision) => {
-    await page.getByText("Remember my choice", { exact: true }).click();
-    await decision();
-  };
+  const access = (mode) => page.getByRole("button", { name: "Access mode, current: " + mode, exact: true });
+  async function switchMode(from, to) {
+    await access(from).click();
+    await page.getByText(to, { exact: true }).last().click();
+    if (to === "Full access") {
+      await page.getByText("I understand the risks and want to continue", { exact: true }).click();
+      await page.getByRole("button", { name: "Enable Full access", exact: true }).click();
+    }
+    await access(to).waitFor();
+  }
+  async function defaults(from, to) {
+    await page.getByRole("button", { name: "Settings", exact: true }).click();
+    await visible(page, "Default session permission");
+    const button = (mode) => page.getByRole("button", { name: mode, exact: true }).last();
+    await button(from).waitFor();
+    if (to) {
+      await button(from).click();
+      await page.getByText(to, { exact: true }).last().click();
+      await button(to).waitFor();
+    }
+    await page.getByRole("button", { name: "Close", exact: true }).last().click();
+    await editor(page).waitFor();
+  }
+  await access("Workspace Write").waitFor();
+  const list = ["desktop_read", { operation: "list", path: "." }];
+  const note = ["desktop_read", { operation: "read", path: "note.txt" }];
   const read = ["read", { file_path: "demo.txt" }];
   assert.match(await issue("search", ["glob", { pattern: "*.txt" }]), /demo.txt/);
   assert.ok((await issue("grep-demo", ["grep", { pattern: "bad" }])).includes(marker));
@@ -230,16 +252,19 @@ test("原生 Web、会话、审批与侧栏插件", { timeout: 1200000 }, async 
   assert.equal(requests[0].body.stream_options, undefined);
   assert.equal(requests[0].body.thinking.type, "disabled");
   assert.ok(!JSON.stringify(requests.map((x) => x.body)).includes(key));
-  const change = ["edit", { file_path: "demo.txt", old_string: "bad", new_string: "good" }];
-  await issue("decline", change, reject);
-  assert.equal(load(file), "bad " + marker);
-  await issue("modify", change, async () => {
-    const text = await page.locator("[data-approval-key]").innerText();
-    assert.ok(text.includes("bad " + marker) && text.includes("good " + marker));
-    assert.equal(load(file), "bad " + marker);
-    await accept();
-  });
-  assert.equal(load(file), "good " + marker);
+  assert.doesNotMatch(await issue("decline", list, reject, "列出目录中的名称"), /note.txt/);
+  const names = await issue(
+    "desktop-list",
+    list,
+    async () => {
+      assert.equal(await page.getByText("Remember my choice").count(), 0);
+      await accept();
+    },
+    "列出目录中的名称",
+  );
+  assert.match(names, /note.txt/);
+  assert.doesNotMatch(names, /config.local|01Desktop/);
+  assert.ok(!JSON.stringify(requests).includes(desktopText));
   await page.getByText("RSI", { exact: true }).click();
   const panel = page.locator(".cua-rsi");
   await panel.getByText("第 5 轮", { exact: true }).waitFor();
@@ -261,7 +286,7 @@ test("原生 Web、会话、审批与侧栏插件", { timeout: 1200000 }, async 
   await panel.getByText("第 5 轮", { exact: true }).click();
   await panel.getByText("耗时最长", { exact: true }).waitFor();
   await panel.getByRole("button", { name: "第 1 步", exact: true }).first().click();
-  await panel.getByText("edit · 执行成功", { exact: true }).waitFor();
+  await panel.getByText("desktop_read · 执行成功", { exact: true }).waitFor();
   await panel.getByText("版本与配置", { exact: true }).click();
   for (const secret of [marker, key, "SECRET_REASONING", "demo.txt", workspace, conf]) {
     assert(!JSON.stringify(record).includes(secret));
@@ -276,23 +301,31 @@ test("原生 Web、会话、审批与侧栏插件", { timeout: 1200000 }, async 
   const result = JSON.parse(await page.getByTestId("summary").innerText());
   assert.equal(result.commit, pin.commit);
   assert.equal(result.end, "completed");
-  assert.deepEqual(result.tools, [{ tool: "edit", approval: "allowed-once", result: "ok" }]);
+  assert.deepEqual(result.tools, [{ tool: "desktop_read", approval: "allowed-once", result: "ok" }]);
   assert.ok(!JSON.stringify(result).includes(marker));
   await page.getByText("search", { exact: true }).first().click();
   await editor(page).waitFor();
+  const change = ["edit", { file_path: "demo.txt", old_string: "bad", new_string: "good" }];
+  await switchMode("Workspace Write", "Read Only");
+  await issue("read-only-edit", change);
+  await issue("read-only-write", ["write", { file_path: "blocked.txt", content: "blocked" }]);
+  assert.equal(existsSync(join(workspace, "blocked.txt")), false);
+  assert.equal(load(file), "bad " + marker);
+  assert.ok((await issue("read-only-read", read)).includes(marker));
+  await submit(page, "/permission workspace-write");
+  await access("Workspace Write").waitFor();
+  await issue("modify", change);
+  assert.equal(load(file), "good " + marker);
   if (process.platform === "darwin") {
-    assert.doesNotMatch(await issue("deny-test", command("npm test"), reject), /TEST_OK/);
-    assert.match(await issue("run-test", command("npm test"), () => remember(accept)), /TEST_OK 0/);
+    assert.match(await issue("run-test", command("npm test")), /TEST_OK 0/);
     assert.match(await issue("same-command", command("npm test")), /TEST_OK 0/);
   }
-  await issue("changed", ["write", { file_path: "demo.txt", content: "unsafe" }], async () => {
-    writeFileSync(file, "someone else");
-    await accept();
-  });
+  writeFileSync(file, "someone else");
+  await issue("changed", ["write", { file_path: "demo.txt", content: "unsafe" }]);
   assert.equal(load(file), "someone else");
   const draft = join(workspace, "draft.txt");
   const replay = page.waitForRequest((r) => r.url().endsWith("/api/session/prompt"));
-  await issue("write-file", ["write", { file_path: "draft.txt", content: "created" }], accept);
+  await issue("write-file", ["write", { file_path: "draft.txt", content: "created" }]);
   const request = await replay;
   const before = requests.length;
   const replayResult = await page.evaluate(
@@ -307,36 +340,27 @@ test("原生 Web、会话、审批与侧栏插件", { timeout: 1200000 }, async 
   assert.equal(requests.length, before);
   assert.equal(load(draft), "created");
   assert.doesNotMatch(await issue("invalid", ["read", { file_path: ".env" }]), new RegExp(key));
-  const list = ["desktop_read", { operation: "list", path: "." }];
-  const note = ["desktop_read", { operation: "read", path: "note.txt" }];
-  assert.doesNotMatch(await issue("deny-desktop", list, reject, "列出目录中的名称"), /note.txt/);
-  const names = await issue("desktop-list", list, () => remember(accept), "列出目录中的名称");
-  assert.match(names, /note.txt/);
-  assert.match(await issue("desktop-list-again", list), /note.txt/);
-  assert.doesNotMatch(names, /config.local|01Desktop/);
-  assert.ok(!JSON.stringify(requests).includes(desktopText));
   assert.ok((await issue("desktop-text", note, accept, "桌面/note.txt")).includes(desktopText));
   assert.equal(existsSync(join(workspace, "note.txt")), false);
   const readTrace = await traces(page, "trace?traceId=" + (await traces()).items[0].traceId);
   assert.equal(readTrace.steps[0].tools[0].name, "desktop_read");
   assert.equal(readTrace.steps[0].tools[0].approvals[0].outcome, "allowed-once");
   assert.ok(!JSON.stringify(readTrace).includes(desktopText));
-  const url = "https://example.com/";
-  await issue("deny-web", ["web_fetch", { url }], () => remember(reject), "访问网页 " + url);
-  await issue("deny-same-site", ["web_fetch", { url: url + "index.html" }]);
+  await issue("invalid-web", ["web_fetch", { url: "https://127.0.0.1/" }]);
   const webTrace = await traces(page, "trace?traceId=" + (await traces()).items[0].traceId);
   assert.equal(webTrace.steps[0].tools[0].name, "web_fetch");
-  assert.equal(webTrace.steps[0].tools[0].outcome, "rejected");
-  assert.ok(!JSON.stringify(webTrace).includes(url));
-  await issue(
-    "different-site",
-    ["web_fetch", { url: "https://example.org/" }],
-    reject,
-    "https://example.org/",
-  );
+  assert.equal(webTrace.steps[0].tools[0].outcome, "failed");
+  assert.equal(webTrace.steps[0].tools[0].approvals.length, 0);
+  await switchMode("Workspace Write", "Full access");
+  assert.ok((await issue("full-desktop", note)).includes(desktopText));
+  const fullTrace = await traces(page, "trace?traceId=" + (await traces()).items[0].traceId);
+  assert.equal(fullTrace.steps[0].tools[0].approvals.length, 0);
   await page.reload();
-  await visible(page, "start-different-site");
-  await issue("reset-after-refresh", list, () => remember(accept), "列出目录中的名称");
+  await visible(page, "start-full-desktop");
+  await access("Full access").waitFor();
+  await switchMode("Full access", "Workspace Write");
+  await defaults("Workspace Write", "Read Only");
+  await access("Workspace Write").waitFor();
   await page.getByRole("button", { name: "Select model, current alpha", exact: true }).click();
   await page.getByText("Model", { exact: true }).last().click();
   await page.getByText("beta", { exact: true }).last().click();
@@ -358,11 +382,16 @@ test("原生 Web、会话、审批与侧栏插件", { timeout: 1200000 }, async 
   await page.getByText("search", { exact: true }).first().click();
   await visible(page, "start-recall");
   await issue("after-restart");
-  await issue("reset-after-restart", list, () => remember(accept), "列出目录中的名称");
+  await access("Workspace Write").waitFor();
+  await defaults("Read Only");
+  await issue("after-restart-desktop", list, accept, "列出目录中的名称");
   assert.ok(JSON.stringify(requests.at(-1).body.messages).includes(marker));
   await page.getByText("New Session", { exact: true }).first().click();
   await visible(page, "Into the Unknown");
   await page.getByRole("button", { name: "Select model, current alpha", exact: true }).waitFor();
+  await access("Read Only").waitFor();
+  await issue("new-session-write", ["write", { file_path: "forbidden.txt", content: "blocked" }]);
+  assert.equal(existsSync(join(workspace, "forbidden.txt")), false);
   assert.doesNotMatch(await issue("separate-session", list, reject, "列出目录中的名称"), /note.txt/);
   action = undefined;
   answer = "hold";

@@ -13,7 +13,7 @@ const disabled = `
   ui-cua ui-sidebar-terminal ui-sidebar-files ui-sidebar-documentpreview
   ui-directory-picker-browse ui-directory-picker-native ui-open-in-app
   ui-schedule ui-settings-models ui-settings-account ui-account-notifications ui-plugin-manager
-  ui-permission ui-agent-preset ui-settings-session-log ui-attachment
+  ui-agent-preset ui-settings-session-log ui-attachment
   ui-settings-agent-loop ui-settings-shell ui-settings-subagent ui-settings-web-search
   ui-cordis ui-goal ui-agent-team ui-subagent ui-skill ui-plan
   preset-chat preset-ptc preset-minimal preset-cordis
@@ -26,7 +26,7 @@ export const persona =
   "Use relative paths. Search the workspace with glob and grep. Read before editing. " +
   "For the user's Desktop use desktop_read, including list with path '.' for the Desktop itself. " +
   "For public HTTPS pages use web_fetch. For weather ask for the city if missing. Use https://wttr.in/<city>?format=3 for current weather or format=j1 for a forecast. Do not use format=%D for a weather report. " +
-  "Never put private data or credentials in URLs. The UI handles approvals and remembered choices for desktop_read, web_fetch, write, edit and bash. " +
+  "Never put private data or credentials in URLs. Follow the current DSH permission mode and any tool approval decisions. " +
   "Supported foreground commands are npm test, npm run test, node --test, node --version and pwd. Never retry a declined action without a new user request. Answer in the user's language.";
 
 export function profile(home, providers, open, extra = []) {

@@ -45,7 +45,7 @@ export async function providers(entries, home, signal) {
           delete fn.parameters.properties[key];
         if (fn.name === "bash")
           fn.description =
-            "Approved read-only foreground command. Use npm test, npm run test, node --test, node --version or pwd. Include a description.";
+            "Run a foreground command under the current DSH permission mode. Use npm test, npm run test, node --test, node --version or pwd. Include a description.";
         if (fn.name === "read") fn.description = "Read UTF-8 text using only a relative file_path.";
         if (fn.name === "web_fetch")
           fn.description =
