@@ -61,7 +61,7 @@ async function fixture(t) {
     put("node_modules/.modules.yaml","ok");
     if(step==="run"){
       const version=fs.readFileSync("apps/cli/src/bin.ts","utf8");
-      for(const path of ["packages/bundle/web-app/lib/index.js","packages/sandbox/sandbox-local/lib/index.js","packages/client/ui-chat/lib/client.js","packages/client/ui-approval/lib/client.js","apps/web/dist/assets/app.js"]) put(path,version);
+      for(const path of ["packages/bundle/web-app/lib/index.js","packages/sandbox/sandbox-local/lib/index.js","packages/client/ui-chat/lib/client.js","packages/client/ui-approval/lib/client.js","apps/web/dist/assets/app.js","packages/client/ui-plugin-manager/lib/client.js","packages/computer-use/cua/lib/client.js","packages/computer-use/cua/lib/index.js","packages/computer-use/cua/lib/runtime-group.js","packages/computer-use/cua-macos/lib/index.js"]) put(path,version);
       put("apps/web/dist/index.html",'<script src="./assets/app.js"></script>');
     }`,
   );

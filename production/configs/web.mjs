@@ -9,10 +9,10 @@ const disabled = `
   tool-skill upstream-skills mcp-resources mcp-manager skill-office
   action-cards creation-recommendations plugin-recommendations
   directory-picker terminal-controller workspace-files open-in-app file-reference-local
-  mcp-account ui-deliverables cordis-host-runner cordis-client-runner schedule cua-runtime
-  ui-cua ui-sidebar-terminal ui-sidebar-files ui-sidebar-documentpreview
+  mcp-account ui-deliverables cordis-host-runner cordis-client-runner schedule
+  ui-sidebar-terminal ui-sidebar-files ui-sidebar-documentpreview
   ui-directory-picker-browse ui-directory-picker-native ui-open-in-app
-  ui-schedule ui-settings-models ui-settings-account ui-account-notifications ui-plugin-manager
+  ui-schedule ui-settings-models ui-settings-account ui-account-notifications
   ui-agent-preset ui-settings-session-log ui-attachment
   ui-settings-agent-loop ui-settings-shell ui-settings-subagent ui-settings-web-search
   ui-cordis ui-goal ui-agent-team ui-subagent ui-skill ui-plan
@@ -33,6 +33,9 @@ export function profile(home, providers, open, extra = []) {
   const plugin = (id) => ({ id: "cua-" + id, name: join(import.meta.dirname, "../plugins", id + ".mjs") });
   const [provider, definition] = Object.entries(providers)[0] ?? [];
   const model = definition?.models[0].id;
+  const vision = Object.entries(providers).flatMap(([id, route]) =>
+    route.models.filter((m) => m.input?.includes("image")).map((m) => [id, m.id]),
+  );
   const plugins = [
     plugin("desktop"),
     {
@@ -89,6 +92,20 @@ export function profile(home, providers, open, extra = []) {
   ];
   return [
     ...disabled.map((id) => ({ id, disabled: true })),
+    ...(process.platform === "darwin"
+      ? [
+          {
+            id: "cua-macos",
+            config: {
+              agentPreset: false,
+              offerSkill: false,
+              requireSystemInputApproval: true,
+              maxElements: 600,
+              maxDepth: 24,
+            },
+          },
+        ]
+      : ["ui-plugin-manager", "ui-cua", "cua-runtime"].map((id) => ({ id, disabled: true }))),
     { id: "web", config: { fetchProvider: "cua-https" } },
     { id: "web-runtime", config: { openBrowser: open, surfaceContext: false, printUrl: true } },
     { id: "workspace-controller", config: { documentsDirectory: home } },
@@ -108,6 +125,6 @@ export function profile(home, providers, open, extra = []) {
       config: { provider: provider ?? "cua-offline", model: model ?? "unconfigured" },
     },
     { id: "preset-standard", config: { id: "standard", order: 1, plugins } },
-    { insert: [plugin("sandbox"), plugin("guard"), ...extra] },
+    { insert: [plugin("sandbox"), { ...plugin("guard"), config: { vision } }, ...extra] },
   ];
 }

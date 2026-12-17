@@ -1,9 +1,17 @@
 import { fingerprint, attemptUsage, states } from "../../../rsi/trajectory/schema.mjs";
+import { methodName } from "../computer-use.mjs";
 import { toolNames } from "../../configs/web.mjs";
 
 export const inScope = (header) =>
   header?.cwd === process.cwd() && header.agentPreset === "standard" && !header.origin;
-const tools = new Set(toolNames);
+const tools = new Set([...toolNames, "cua"]);
+function methodOf(args) {
+  try {
+    return methodName((typeof args === "string" ? JSON.parse(args) : args)?.method);
+  } catch {
+    return "unknown";
+  }
+}
 const approvals = new Set(["allowed-once", "rejected", "unavailable", "cancelled"]);
 const ref = (id) => (id == null ? null : fingerprint(id).slice(0, 24));
 const errors = new Set([
@@ -108,6 +116,7 @@ export function projector(models = [], initialHeader, initialPrompt = null) {
           kind: "call",
           step: d.step,
           name: tools.has(d.name) ? d.name : "unknown",
+          ...(d.name === "cua" && { method: methodOf(d.arguments) }),
           callId: ref(d.callId),
         };
       case "approval/asked":
@@ -151,6 +160,54 @@ export function observe(ctx, { version, models }, enqueue, failed) {
     if (fact) enqueue({ ...s.owner, fact });
   };
   ctx.on(
+    "cua-agent/observation",
+    (session, id, data) => {
+      try {
+        const s = sessions.get(session);
+        if (!s?.owner || !id) return;
+        const callId = ref(id);
+        const kind = data.phase;
+        if (!["submit", "ask", "decision", "dispatch", "readback"].includes(kind)) return;
+        const base = { seq: s.last, time: Date.now(), kind, callId };
+        if (kind === "readback" || kind === "dispatch") {
+          emit(s, {
+            ...base,
+            key: "cua-" + kind + "-" + callId,
+            ...(kind === "dispatch" && { sent: data.sent === true }),
+          });
+          return;
+        }
+        if (kind === "submit") {
+          emit(s, {
+            ...base,
+            key: "cua-submit-" + callId + "-" + s.operation++,
+            method: methodName(data.method),
+            application:
+              Number.isSafeInteger(data.application) && data.application > 0 ? data.application : null,
+            systemInput: data.systemInput === true,
+          });
+          return;
+        }
+        const category = data.category;
+        if (!["application", "system-input"].includes(category)) return;
+        const request = ref([callId, category]);
+        emit(s, {
+          ...base,
+          key: "cua-" + kind + "-" + request,
+          id: request,
+          category,
+          ...(kind === "decision" && {
+            outcome: approvals.has(data.outcome) ? data.outcome : "unknown",
+            scope: data.scope === "persistent" ? "persistent" : "session",
+          }),
+        });
+      } catch {
+        failed();
+      }
+    },
+    { global: true },
+  );
+  ctx.on(
     "session/event",
     (session, e) => {
       try {
@@ -163,6 +220,7 @@ export function observe(ctx, { version, models }, enqueue, failed) {
           }
           s.owner = { sessionId: session.id, turn: e.data.turn };
           s.last = e.seq - 1;
+          s.operation = 0;
         }
         if (!s?.owner || e.seq <= s.last) return;
         if (e.seq > s.last + 1) emit(s, { key: "gap-" + e.seq, kind: "gap", seq: e.seq });

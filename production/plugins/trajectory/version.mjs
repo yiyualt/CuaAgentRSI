@@ -39,7 +39,7 @@ export function productVersion(root, pin, persona) {
   } catch {
     /* A source archive may have no Git history. */
   }
-  const policies = ["workspace", "gateway", "sandbox", "guard", "desktop", "web-fetch"].map(
+  const policies = ["workspace", "gateway", "sandbox", "guard", "computer-use", "desktop", "web-fetch"].map(
     (v) => "production/plugins/" + v + ".mjs",
   );
   const version = {
@@ -51,6 +51,8 @@ export function productVersion(root, pin, persona) {
         "production/configs/web.mjs",
         "production/configs/models.mjs",
         "production/plugins/provider.mjs",
+        "production/plugins/computer-settings.js",
+        "production/plugins/package.json",
         "scripts/web.mjs",
         "production/plugins/trajectory/host.mjs",
         "production/plugins/trajectory/client.js",
@@ -68,13 +70,16 @@ export function productVersion(root, pin, persona) {
 }
 
 export function modelVersions(catalog) {
-  return catalog.map(({ id, model, maxTokens, contextWindow, deepseekThinking, includeUsage }) => ({
-    provider: "cua-" + Buffer.from(id).toString("hex"),
-    modelId: /^[\w./:+-]{1,200}$/.test(model) && !model.includes("://") ? model : null,
-    maxTokens,
-    contextWindow,
-    thinking: deepseekThinking ?? null,
-    includeUsage: includeUsage === true,
-    weights: null,
-  }));
+  return catalog.map(
+    ({ id, model, maxTokens, contextWindow, deepseekThinking, includeUsage, imageInput }) => ({
+      provider: "cua-" + Buffer.from(id).toString("hex"),
+      modelId: /^[\w./:+-]{1,200}$/.test(model) && !model.includes("://") ? model : null,
+      maxTokens,
+      contextWindow,
+      thinking: deepseekThinking ?? null,
+      includeUsage: includeUsage === true,
+      imageInput: imageInput === true,
+      weights: null,
+    }),
+  );
 }

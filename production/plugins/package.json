@@ -1,0 +1,17 @@
+{
+  "name": "cua-guard",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./guard.mjs",
+    "./client": "./computer-settings.js"
+  },
+  "dsh": {
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-plugin-manager"
+      ]
+    }
+  }
+}

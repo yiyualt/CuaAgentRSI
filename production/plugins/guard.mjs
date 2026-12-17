@@ -4,10 +4,12 @@ import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { check, desktopPath, digest, snapshot } from "./workspace.mjs";
 import { fetchPage, webUrl } from "./web-fetch.mjs";
+import { desktopController } from "./computer-use.mjs";
 
 export const name = "cua-guard";
 export const inject = [
   "tools",
+  "agents",
   "fs",
   "sandbox",
   "approval",
@@ -33,17 +35,24 @@ function prepare(workspace, name, args) {
   return workspace(name, args);
 }
 
-export function apply(ctx) {
-  restrict(ctx.typertGateway);
+export function apply(ctx, config) {
+  restrict(ctx.typertGateway, (id) => {
+    const session = ctx.agents.get(id)?.session;
+    return (
+      session?.header.cwd === process.cwd() &&
+      !session.header.origin &&
+      session.header.agentPreset === "standard"
+    );
+  });
   process.once("disconnect", () => process.exit(1));
   const root = process.env.CUA_ROOT;
   ctx.web.registerFetchProvider({ id: "cua-https", available: () => true, fetch: fetchPage });
   const workspace = snapshot(root, process.cwd(), [process.env.CUA_VENDOR], true);
-  install(ctx, workspace);
+  install(ctx, workspace, desktopController(ctx, config.vision));
   process.send?.({ type: "policy-ready" });
 }
 
-export function install(ctx, workspace) {
+export function install(ctx, workspace, desktop) {
   const current = (exec) => ctx.permissionPresets.current(exec.agent.session);
   const pending = new WeakMap();
   const grants = new WeakSet();
@@ -71,7 +80,11 @@ export function install(ctx, workspace) {
         return { kind: "deny", reason: "当前会话仅可查看，无法修改文件。" };
       let action;
       try {
-        action = prepare(workspace, exec.name, exec.arguments);
+        if (desktop?.refused(exec.agent.session))
+          return { kind: "deny", reason: "应用访问已拒绝，本轮不再执行工具。" };
+        action =
+          exec.name === "cua" ? desktop.prepare(exec, mode) : prepare(workspace, exec.name, exec.arguments);
+        if (action.reason) return { kind: "deny", reason: action.reason };
       } catch {
         return deny;
       }
@@ -133,10 +146,11 @@ export function install(ctx, workspace) {
       calls.delete(exec);
       check(call && isDeepStrictEqual(call.args, exec.arguments));
       const { action } = call;
-      check(call.authorized && call.mode === current(exec));
+      check(call.authorized && call.mode === current(exec) && !desktop?.refused(exec.agent.session));
       if (call.until) check(Date.now() < call.until);
       exec.signal?.throwIfAborted();
       action.verify?.();
+      if (action.run) return action.run(next);
       if (action.commit || exec.name === "bash")
         writeFileSync(marker(exec.agent.session, exec.callId), exec.name, { mode: 0o600, flag: "wx" });
       if (action.commit) grants.add(exec);

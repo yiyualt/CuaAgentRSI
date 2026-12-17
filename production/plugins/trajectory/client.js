@@ -199,12 +199,51 @@ window.__ModuleLoader__.load({
         ),
       );
     }
+    const operations = {
+      getCapabilities: "检查能力",
+      listApps: "查看应用",
+      findApps: "查找应用",
+      getApp: "选择应用",
+      activate: "激活应用",
+      launchApp: "启动应用",
+      show: "显示窗口",
+      listWindows: "查看窗口",
+      getState: "读取界面",
+      screenshot: "截取窗口",
+      listActions: "查看控件操作",
+      getActionSchema: "查看操作参数",
+      performAction: "执行控件操作",
+      invoke: "触发控件",
+      click: "点击",
+      drag: "拖动",
+      mouseMove: "移动指针",
+      pressKey: "按键",
+      scroll: "滚动",
+      typeText: "输入",
+      paste: "粘贴",
+      setValue: "设置内容",
+      selectText: "选择文本",
+    };
+    const toolName = (t) =>
+      t.name === "cua"
+        ? "电脑操作 · " + (t.readback ? "操作后回读" : (operations[t.method] ?? "未知动作"))
+        : t.name;
     function approval(a) {
       return h(
         "p",
         { className: "muted", key: a.seq },
-        "授权 · ",
-        outcomes[a.outcome] ?? "未知",
+        a.category === "application"
+          ? "应用授权 · "
+          : a.category === "system-input"
+            ? "系统键鼠授权 · "
+            : "授权 · ",
+        a.category && a.outcome === "allowed-once"
+          ? a.scope === "persistent"
+            ? "始终允许"
+            : "本次会话允许"
+          : a.scope === "persistent" && a.outcome === "rejected"
+            ? "始终拒绝"
+            : (outcomes[a.outcome] ?? "未知"),
         " · 等待 ",
         time(a.durationMs),
       );
@@ -215,10 +254,27 @@ window.__ModuleLoader__.load({
         { className: "item", key: "t" + t.seq },
         box(
           "row spread",
-          h("strong", null, t.name + " · " + outcomes[t.outcome]),
+          h(
+            "strong",
+            null,
+            toolName(t) +
+              " · " +
+              (t.name === "cua" && t.outcome === "ok" ? "工具已返回" : outcomes[t.outcome]),
+          ),
           hint("请求至结果 ", time(t.durationMs)),
         ),
         t.approvals.map(approval),
+        typeof t.dispatched === "boolean" && hint(t.dispatched ? "已派发输入" : "未派发输入", ""),
+        t.operations?.map((op, i) =>
+          h(
+            "p",
+            { key: "op" + i, className: "muted" },
+            "已提交 · ",
+            operations[op.method] ?? "未知动作",
+            op.application ? " · 应用 " + op.application : "",
+            op.systemInput ? " · 系统键鼠" : "",
+          ),
+        ),
         t.errorCode && hint("结果代码 ", t.errorCode),
       );
     }
@@ -230,7 +286,7 @@ window.__ModuleLoader__.load({
           "summary",
           null,
           h("b", null, "第 " + s.step + " 步"),
-          [s.attempts.length + " 次模型调用", ...s.tools.map((t) => t.name)].join(" · "),
+          [s.attempts.length + " 次模型调用", ...s.tools.map(toolName)].join(" · "),
           "　",
           hint(
             time(s.durationMs),

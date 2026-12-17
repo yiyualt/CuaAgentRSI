@@ -53,9 +53,18 @@ export function analyze({ traceId, sessionId, turn, version, facts, gap = false 
     if (f.kind === "step")
       steps.set(f.step, { step: f.step, startSeq: f.seq, startedAt: f.time, attempts: [], tools: [] });
     const step = steps.get(f.step);
+    if (["submit", "readback", "dispatch"].includes(f.kind)) {
+      const tool = calls.get(f.callId);
+      if (tool?.name !== "cua") incomplete = true;
+      else if (f.kind === "readback") tool.readback = true;
+      else if (f.kind === "dispatch") tool.dispatched = f.sent;
+      else tool.operations.push({ method: f.method, application: f.application, systemInput: f.systemInput });
+      continue;
+    }
     if (f.kind === "ask") {
       const tool = f.callId ? calls.get(f.callId) : null;
       const item = { seq: f.seq, start: f.time, end: null, outcome: "pending", durationMs: null };
+      if (f.category) item.category = f.category;
       asks.set(f.id, item);
       if (tool) tool.approvals.push(item);
       else {
@@ -68,6 +77,7 @@ export function analyze({ traceId, sessionId, turn, version, facts, gap = false 
       const a = asks.get(f.id);
       if (a) {
         a.outcome = f.outcome;
+        if (f.scope) a.scope = f.scope;
         a.end = f.time;
         a.durationMs = elapsed(a.start, a.end);
       } else incomplete = true;
@@ -99,6 +109,7 @@ export function analyze({ traceId, sessionId, turn, version, facts, gap = false 
           callId: f.callId,
           seq: f.seq,
           name: f.name,
+          ...(f.name === "cua" && { method: f.method, operations: [] }),
           requestedAt: f.time,
           resultAt: null,
           outcome: "pending",

@@ -189,6 +189,20 @@ export function runtime(dir) {
 }
 function fingerprint(dir, pin) {
   const { loader, cli } = runtime(dir);
+  // The Swift executable is built on demand. Check its JS entry points
+  // separately so a previously verified web build can be reused.
+  if (process.platform === "darwin") {
+    for (const part of [
+      "client/ui-plugin-manager/lib/client.js",
+      "computer-use/cua/lib/client.js",
+      "computer-use/cua/lib/index.js",
+      "computer-use/cua/lib/runtime-group.js",
+      "computer-use/cua-macos/lib/index.js",
+    ]) {
+      const info = stat(join(dir, "packages", part));
+      if (!info?.isFile() || !info.size) throw Error("缺少 DSH 电脑操作组件 " + part);
+    }
+  }
   const files = [
     loader,
     cli,
