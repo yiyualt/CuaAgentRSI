@@ -32,7 +32,7 @@ function createChannel(screenRecording) {
         onCurrentSpace: true,
       },
     ];
-    let result;
+    let result, error;
     switch (method) {
       case "permissionStatus":
         result = {
@@ -68,6 +68,12 @@ function createChannel(screenRecording) {
       case "listWindows":
         result = windows;
         break;
+      case "performAction":
+        error = {
+          code: "NATIVE_ERROR",
+          message: "Accessibility perform AXShowMenu failed with error -25204",
+        };
+        break;
       case "click":
         code = "PRIVATE_CODE";
         result = { dispatched: true };
@@ -94,7 +100,7 @@ function createChannel(screenRecording) {
         result = {};
     }
     appendFileSync(join(process.env.DSH_HOME, "observed.log"), method + "\n");
-    stdout.write(JSON.stringify({ id, result }) + "\n");
+    stdout.write(JSON.stringify({ id, result, error }) + "\n");
   });
   return {
     stdin,
@@ -123,6 +129,7 @@ export function apply(ctx, config) {
         "getApp",
         "getState",
         "listWindows",
+        "performAction",
         "click",
         "typeText",
         "screenshot",

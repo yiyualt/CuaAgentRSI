@@ -301,13 +301,45 @@ test(
       await page.locator('[data-plugin-item="ui-cua"] [role="switch"][aria-checked="true"]').waitFor();
       await page.goto(new URL(url).origin);
       await page.getByText("新会话", { exact: true }).first().click();
-      actions.push(app("Browser"), { method: "screenshot", params: { appHandle: "Browser", windowId: "w" } });
+      // AXShowMenu may time out after dispatch. DSH must still be able to
+      // inspect the same window and perform a new action in this turn.
+      const element = { appHandle: "Browser", windowId: "w", snapshotId: "s", elementId: "1" };
+      actions.push(
+        app("Browser"),
+        read("Browser"),
+        { method: "performAction", params: { ...element, action: "AXShowMenu" } },
+        { method: "getCapabilities", params: {} },
+        { method: "screenshot", params: { appHandle: "Browser", windowId: "w" } },
+        read("Browser"),
+        { method: "click", params: element },
+        read("Browser"),
+      );
       await prompt("vision");
       await button("允许").click();
       await done(0);
       const visual = await latest();
-      const captured = visual.steps.flatMap((s) => s.tools).find((t) => t.method === "screenshot");
-      assert.equal(captured?.outcome, "ok");
+      const recovery = visual.steps.flatMap((s) => s.tools);
+      assert.deepEqual(
+        recovery.map((t) => [t.method, t.outcome]),
+        [
+          ["getApp", "ok"],
+          ["getState", "ok"],
+          ["performAction", "failed"],
+          ["getCapabilities", "ok"],
+          ["screenshot", "ok"],
+          ["getState", "ok"],
+          ["click", "ok"],
+          ["getState", "ok"],
+        ],
+      );
+      assert.equal(observed().filter((method) => method === "performAction").length, 1);
+      assert.ok(
+        outputs.some((output) =>
+          /NATIVE_ERROR: Accessibility perform AXShowMenu failed with error -25204/.test(output),
+        ),
+      );
+      assert.match(outputs.at(-1), /PRIVATE_CODE/);
+      assert.equal(recovery.at(-1).readback, true);
       assert.deepEqual(visual.steps[0].attempts[0].config.input, ["text", "image"]);
       assert.match(guidance, /getScreenshot\(/);
       assert.doesNotMatch(guidance, /This route supports text only/);

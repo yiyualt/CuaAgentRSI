@@ -50,6 +50,11 @@ export async function acceptsImages(ctx, route, signal) {
   return info.inputModalities?.includes("image") === true;
 }
 
+// DSH can enforce a saved denial without a new question in this turn.
+function applicationRefused(error) {
+  return error?.code === "APP_ACCESS_DENIED" || error?.code === "APP_ACCESS_REVOKED";
+}
+
 export function desktopController(ctx) {
   let enabled = false,
     generation = 0,
@@ -81,10 +86,7 @@ export function desktopController(ctx) {
   function availability(value) {
     enabled = value;
     generation++;
-    if (!value && owner) {
-      owner.stopped = true;
-      owner.agent.cancel({ kind: "user" });
-    }
+    if (!value && owner) owner.agent.cancel({ kind: "user" });
     process.send?.({ type: "cua-availability", enabled: value });
   }
   ctx.inject(["cuaAccess", "cuaEnabled"], (scope) => {
@@ -95,14 +97,11 @@ export function desktopController(ctx) {
     "session/event",
     (session, event) => {
       if (event.type === "turn/start")
-        rounds.set(session, { generation, tail: Promise.resolve(), windows: new Map(), stopped: false });
+        rounds.set(session, { generation, tail: Promise.resolve(), windows: new Map() });
       if (event.type === "turn/end") {
         const round = rounds.get(session);
         rounds.delete(session);
-        if (round && owner === round) {
-          round.stopped = true;
-          if (!active) owner = undefined;
-        }
+        if (owner === round && !active) owner = undefined;
       }
     },
     { global: true },
@@ -114,19 +113,17 @@ export function desktopController(ctx) {
     const { agent } = exec,
       session = agent.session,
       round = rounds.get(session);
+    if (!enabled) return { reason: "自动电脑操作插件未启用。" };
+    if (!round || round.generation !== generation) return { reason: "本轮电脑操作已结束或插件已重新加载。" };
+    if (round.refused) return { reason: "原生授权已拒绝或取消，本轮不再执行工具。" };
     if (
-      !enabled ||
-      !round ||
-      round.generation !== generation ||
-      round.stopped ||
-      round.refused ||
       session.header.agentPreset !== "standard" ||
       session.header.origin ||
       ctx.agents.get(session.id) !== agent ||
       !exec.toolStep ||
       !exec.definition
     )
-      return { reason: "当前会话无法使用自动电脑操作，请检查插件和权限。" };
+      return { reason: "仅允许在标准主会话中调用电脑操作工具。" };
     const reason = checkAction(exec.arguments, mode, image);
     if (reason) return { reason };
     if (owner && owner !== round) return { reason: "另一会话正在操作电脑，请稍后重试。" };
@@ -137,7 +134,7 @@ export function desktopController(ctx) {
     const valid = () =>
       enabled &&
       owner === round &&
-      !round.stopped &&
+      rounds.get(session) === round &&
       !round.refused &&
       round.generation === generation &&
       current(agent) === mode &&
@@ -162,13 +159,16 @@ export function desktopController(ctx) {
           active = { exec, method, round, valid };
           try {
             const result = await next();
+            if (result.isError) {
+              // Preserve DSH's diagnostic. Input may have taken effect, so require
+              // a fresh observation before another input, without stopping the turn.
+              round.windows.clear();
+              if (applicationRefused(result.error?.info)) round.refused = true;
+              return result;
+            }
             if (round.refused) throw Error("原生授权已拒绝或取消，本轮不再执行工具。");
             if (!valid()) throw Error("电脑操作已中断，请先检查实际结果。");
-            if (result.isError) {
-              round.windows.clear();
-              if (method === "getApp") round.refused = true;
-              if (inputs.has(method)) round.stopped = true;
-            } else if ((method === "getState" || method === "screenshot") && params.windowId) {
+            if ((method === "getState" || method === "screenshot") && params.windowId) {
               const state = result.value;
               if (
                 state?.windowId === params.windowId &&
@@ -184,15 +184,14 @@ export function desktopController(ctx) {
                 }
               }
             }
-            if (inputs.has(method) && !result.isError) {
+            if (inputs.has(method)) {
               const sent = result.value?.dispatched;
               if (typeof sent === "boolean") fact("dispatch", { sent });
               if (sent !== false) round.pendingRead = key;
             }
             return result;
           } catch (error) {
-            if (method === "getApp") round.refused = true;
-            if (inputs.has(method)) round.stopped = true;
+            if (applicationRefused(error)) round.refused = true;
             throw error;
           } finally {
             active = undefined;

@@ -304,6 +304,56 @@ test("桌面独占、根会话限制、同轮串行及旧窗口和焦点失效",
   turn(a, "end");
   assert.ok(action(b).run);
 });
+test("原生操作失败保留错误，先重新观察再继续，不能重放旧输入", async () => {
+  for (const throws of [false, true]) {
+    const { newAgent, action, desktop, facts } = controller();
+    const agent = newAgent("menu");
+    const menu = { method: "performAction", params: { ...click.params, action: "AXShowMenu" } };
+    const error = Object.assign(new Error("Accessibility perform AXShowMenu failed with error -25204"), {
+      code: "NATIVE_ERROR",
+    });
+    const failure = { isError: true, error: { message: error.message, info: { code: error.code } } };
+    let attempts = 0;
+    await action(agent).run(observe);
+    const run = action(agent, menu).run(async () => {
+      attempts++;
+      if (throws) throw error;
+      return failure;
+    });
+    if (throws) await assert.rejects(run, (e) => e === error);
+    else assert.equal(await run, failure);
+    assert.equal(desktop.refused(agent.session), false);
+    await action(agent, { method: "getCapabilities", params: {} }).run(async () => ({ value: {} }));
+    await assert.rejects(
+      action(agent, menu).run(() => attempts++),
+      /getState/,
+    );
+    assert.equal(attempts, 1);
+    assert.deepEqual(facts, []);
+    await action(agent).run(observe);
+    await action(agent, click).run(async () => ({ value: { dispatched: true } }));
+    await action(agent).run(observe);
+    assert.deepEqual(
+      facts.map((f) => f.phase),
+      ["dispatch", "readback"],
+    );
+  }
+});
+test("应用查找失败可重新选择，原生保存的拒绝和撤销仍生效", async () => {
+  const { newAgent, action, desktop, turn } = controller();
+  const select = { method: "getApp", params: { selector: "Browser" } };
+  for (const code of ["APP_ACCESS_DENIED", "APP_ACCESS_REVOKED"]) {
+    const agent = newAgent(code);
+    const failure = (code) => ({ isError: true, error: { info: { name: "NativeError", code } } });
+    await action(agent, select).run(async () => failure("APP_NOT_FOUND"));
+    assert.equal(desktop.refused(agent.session), false);
+    const denied = failure(code);
+    assert.equal(await action(agent, select).run(async () => denied), denied);
+    assert.equal(desktop.refused(agent.session), true);
+    assert.ok(action(agent).reason);
+    turn(agent, "end");
+  }
+});
 test("等待授权时停用、重新打开、迟到回答和中途切换权限均不恢复输入", async () => {
   const { newAgent, action, turn, events, disable, enable } = controller();
   const a = newAgent("a"),
@@ -440,14 +490,15 @@ test("系统输入审批与应用审批分开记录，拒绝后阻断本轮其�
   agent.session.mode = "danger-full-access";
   await action(agent).run(observe);
   const id = "cua-system-input";
+  const denied = { isError: true, error: { info: { code: "SYSTEM_INPUT_DENIED" } } };
   const invoke = action(agent, click).run(async () => {
     await events["user-questions/request"](
       { agent, questions: [{ id, intent: { kind: "approval", approve: "yes", reject: "no" } }] },
       async () => ({ answers: [{ id, selected: ["no"] }] }),
     );
-    return { isError: true };
+    return denied;
   });
-  await assert.rejects(invoke, /拒绝/);
+  assert.equal(await invoke, denied);
   assert.ok(desktop.refused(agent.session));
   assert.deepEqual(
     facts.map((f) => [f.phase, f.category]),
