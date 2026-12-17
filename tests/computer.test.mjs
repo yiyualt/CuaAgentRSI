@@ -139,9 +139,10 @@ test("原生工具目录随插件和模型能力变化，关闭手动按下与�
     [...toolNames, "cua"].map((name) => ({
       function: { name, description: "", parameters: { properties: {}, oneOf: rules } },
     }));
-  assert.throws(() => adaptTools(catalog(), false, false));
-  assert.throws(() => adaptTools([...catalog(), catalog()[0]], true, true));
-  for (const vision of [true, false]) {
+  assert.throws(() => adaptTools(catalog(), false, ["text"]));
+  assert.throws(() => adaptTools([...catalog(), catalog()[0]], true, ["text", "image"]));
+  for (const input of [["text", "image"], ["text"]]) {
+    const vision = input.includes("image");
     const tools = catalog();
     const capabilities = {
       methods: ["click", "screenshot", "toggleMouse", "sendKeyEvent"],
@@ -161,7 +162,7 @@ test("原生工具目录随插件和模型能力变化，关闭手动按下与�
       { role: "tool", tool_call_id: "read", content },
       { role: "tool", tool_call_id: "caps", content },
     ];
-    adaptTools(tools, true, vision, messages);
+    adaptTools(tools, true, input, messages);
     const projected = JSON.parse(messages.at(-1).content);
     assert.equal(messages[0].content, content);
     assert.equal(messages[2].content, content);
@@ -196,6 +197,12 @@ function controller() {
   let off, mount;
   const ctx = {
     permissionPresets: { current: (s) => s.mode },
+    llm: {
+      async resolveModelInfo(provider, model) {
+        assert.equal(model, "model");
+        return { inputModalities: provider === "vision" ? ["text", "image"] : ["text"] };
+      },
+    },
     agents,
     inject(_, cb) {
       mount = () =>
@@ -213,7 +220,7 @@ function controller() {
       facts.push(data);
     },
   };
-  const desktop = desktopController(ctx, [["vision", "model"]]);
+  const desktop = desktopController(ctx);
   const turn = (agent, stage) => events["session/event"](agent.session, { type: "turn/" + stage });
   function newAgent(id) {
     const session = {
@@ -239,15 +246,17 @@ test("同一会话切换模型时只调整原生 CUA 的观察方式，保留其
   const { events, newAgent } = controller();
   const { session } = newAgent("switch");
   const text = "Consent required.\n## Screenshots\ngetScreenshot()\n## Simulated mouse\nKeep approval.";
-  for (const provider of ["text", "vision", "text"]) {
-    session.requestHeader = () => ({ config: { provider, model: "model" } });
+  session.requestHeader = () => undefined;
+  for (const provider of ["vision", "text", "vision"]) {
+    const modelSelection = { provider, model: "model" };
     const assembly = {
       sections: [
         { name: "computer-use:dsh-cua", text },
         { name: "other", text },
       ],
     };
-    await events["system-prompt/assemble"](assembly, { session }, async () => assembly);
+    await events["system-prompt/assemble"](assembly, { session, modelSelection }, async () => assembly);
+    session.requestHeader = () => ({ config: modelSelection });
     const result = assembly.sections[0].text;
     assert.equal(assembly.sections[1].text, text);
     assert.match(result, /Consent required/);
@@ -366,7 +375,7 @@ test("图像路径只在已启用的图像模型转发受限内联图片，不�
     model: id,
     id,
     name: id,
-    imageInput: id !== "text",
+    input: id === "text" ? ["text"] : ["text", "image"],
     baseUrl: "http://127.0.0.1:" + remote.address().port,
   }));
   const route = await providers(catalog, "/test-private", new AbortController().signal);
@@ -389,7 +398,7 @@ test("图像路径只在已启用的图像模型转发受限内联图片，不�
     return response.status;
   };
   const pixel =
-    "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=";
+    "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAADElEQVQImWP4z8AAAAMBAQCc479ZAAAAAElFTkSuQmCC";
   assert.equal(await send("vision", pixel), 200);
   assert.equal(await send("text", pixel), 400);
   assert.equal(await send("vision", "https://example.org/image"), 400);

@@ -249,6 +249,29 @@ test("工作区只写回预期内容，拒绝重复提交和已变更的目标",
   assert.throws(next.commit);
   assert.equal(readFileSync(path, "utf8"), "changed");
 });
+test("按模型直接传递 DSH input，未声明时仅使用文本", async (t) => {
+  const { dir } = sample(t);
+  const file = join(dir, "models.json");
+  const model = { name: "Sample", model: "test", baseUrl: "https://example.org/v1" };
+  const catalog = [
+    { ...model, id: "default" },
+    { ...model, id: "text", input: ["text"] },
+    { ...model, id: "visual", input: ["text", "image"] },
+  ];
+  writeFileSync(file, JSON.stringify(catalog));
+  const entries = models(file);
+  const route = await providers(entries, dir, new AbortController().signal);
+  t.after(() => route.close());
+  const providersById = Object.entries(route.providers);
+  assert.deepEqual(
+    providersById.map(([, p]) => p.models[0].input),
+    [["text"], ["text"], ["text", "image"]],
+  );
+  for (const input of [true, "image", ["text", "unknown"]]) {
+    writeFileSync(file, JSON.stringify([{ ...model, id: "invalid", input }]));
+    assert.throws(() => models(file), /模型配置无效/);
+  }
+});
 test("远程 HTTP 仍须匹配显式来源，网页只显示配置的模型名称", async (t) => {
   const { dir } = sample(t),
     file = join(dir, "models.json");

@@ -3,6 +3,7 @@
     "id": "local",
     "name": "Qwen3 · SGLang",
     "model": "Qwen/Qwen3-1.7B",
+    "input": ["text"],
     "baseUrl": "http://127.0.0.1:30000/v1",
     "contextWindow": 32768,
     "maxTokens": 4096,

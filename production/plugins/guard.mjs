@@ -4,11 +4,12 @@ import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { check, desktopPath, digest, snapshot } from "./workspace.mjs";
 import { fetchPage, webUrl } from "./web-fetch.mjs";
-import { desktopController } from "./computer-use.mjs";
+import { acceptsImages, desktopController } from "./computer-use.mjs";
 
 export const name = "cua-guard";
 export const inject = [
   "tools",
+  "llm",
   "agents",
   "fs",
   "sandbox",
@@ -35,7 +36,7 @@ function prepare(workspace, name, args) {
   return workspace(name, args);
 }
 
-export function apply(ctx, config) {
+export function apply(ctx) {
   restrict(ctx.typertGateway, (id) => {
     const session = ctx.agents.get(id)?.session;
     return (
@@ -48,7 +49,7 @@ export function apply(ctx, config) {
   const root = process.env.CUA_ROOT;
   ctx.web.registerFetchProvider({ id: "cua-https", available: () => true, fetch: fetchPage });
   const workspace = snapshot(root, process.cwd(), [process.env.CUA_VENDOR], true);
-  install(ctx, workspace, desktopController(ctx, config.vision));
+  install(ctx, workspace, desktopController(ctx));
   process.send?.({ type: "policy-ready" });
 }
 
@@ -82,8 +83,12 @@ export function install(ctx, workspace, desktop) {
       try {
         if (desktop?.refused(exec.agent.session))
           return { kind: "deny", reason: "应用访问已拒绝，本轮不再执行工具。" };
-        action =
-          exec.name === "cua" ? desktop.prepare(exec, mode) : prepare(workspace, exec.name, exec.arguments);
+        if (exec.name === "cua") {
+          const route = exec.agent.session.requestHeader()?.config;
+          action = desktop.prepare(exec, mode, await acceptsImages(ctx, route, exec.signal));
+        } else {
+          action = prepare(workspace, exec.name, exec.arguments);
+        }
         if (action.reason) return { kind: "deny", reason: action.reason };
       } catch {
         return deny;

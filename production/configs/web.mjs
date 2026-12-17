@@ -34,9 +34,6 @@ export function profile(home, providers, open, extra = [], helperPath) {
   const plugin = (id) => ({ id: "cua-" + id, name: join(import.meta.dirname, "../plugins", id + ".mjs") });
   const [provider, definition] = Object.entries(providers)[0] ?? [];
   const model = definition?.models[0].id;
-  const vision = Object.entries(providers).flatMap(([id, route]) =>
-    route.models.filter((m) => m.input?.includes("image")).map((m) => [id, m.id]),
-  );
   const plugins = [
     plugin("desktop"),
     {
@@ -128,6 +125,6 @@ export function profile(home, providers, open, extra = [], helperPath) {
       config: { provider: provider ?? "cua-offline", model: model ?? "unconfigured" },
     },
     { id: "preset-standard", config: { id: "standard", order: 1, plugins } },
-    { insert: [plugin("sandbox"), { ...plugin("guard"), config: { vision } }, ...extra] },
+    { insert: [plugin("sandbox"), plugin("guard"), ...extra] },
   ];
 }

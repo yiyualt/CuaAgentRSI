@@ -27,7 +27,7 @@ const modelConfig = (httpOrigin) =>
       maxTokens: z.int().positive().default(4096),
       deepseekThinking: z.boolean().optional(),
       includeUsage: z.boolean().optional(),
-      imageInput: z.boolean().default(false),
+      input: z.array(z.enum(["text", "image"])).default(["text"]),
       timeoutSec: z.int().positive().max(3600).optional(),
     })
     .refine((m) => m.maxTokens < m.contextWindow);

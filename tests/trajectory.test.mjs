@@ -38,6 +38,7 @@ const configs = modelVersions([
   {
     id: "a",
     model: "sample",
+    input: ["text", "image"],
     maxTokens: 2048,
     contextWindow: 8192,
     baseUrl: secret,
@@ -222,6 +223,11 @@ test("历史产品快照保持不变，模型同名参数变化可区分", (t) =
   assert.equal(a.skills, "disabled");
   const config = projector(configs, { config: route }).config();
   assert.equal(config.weights, null);
+  assert.deepEqual(config.input, ["text", "image"]);
+  assert.notEqual(
+    config.configId,
+    projector([{ ...configs[0], input: ["text"] }], { config: route }).config().configId,
+  );
   assert.notEqual(
     config.configId,
     projector([{ ...configs[0], maxTokens: 512 }], { config: route }).config().configId,

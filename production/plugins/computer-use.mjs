@@ -43,25 +43,29 @@ export function checkAction({ method, params } = {}, mode, vision) {
     return "请缩小控件观察范围。";
 }
 
-export function desktopController(ctx, vision = []) {
+// Use the same model metadata as DSH's native screenshot tool.
+export async function acceptsImages(ctx, route, signal) {
+  if (!route?.provider || !route.model) return false;
+  const info = await ctx.llm.resolveModelInfo(route.provider, route.model, signal);
+  return info.inputModalities?.includes("image") === true;
+}
+
+export function desktopController(ctx) {
   let enabled = false,
     generation = 0,
     owner,
     active;
   const rounds = new WeakMap();
   const current = (agent) => ctx.permissionPresets.current(agent.session);
-  function acceptsImages(session) {
-    const route = session?.requestHeader()?.config;
-    return vision.some(([provider, model]) => provider === route?.provider && model === route?.model);
-  }
   // Scope changes to DSH's own CUA section. Keep application consent,
   // foreground input policy and all other prompt sections untouched.
   ctx.on(
     "system-prompt/assemble",
-    async (_assembly, { session }, next) => {
+    async (_assembly, { modelSelection, signal }, next) => {
       const assembly = await next();
       const cua = assembly.sections.find((s) => s.name === "computer-use:dsh-cua");
-      if (!cua || acceptsImages(session)) return assembly;
+      // DSH assembles the prompt before it records this step's request header.
+      if (!cua || (await acceptsImages(ctx, modelSelection, signal))) return assembly;
       cua.text = cua.text
         .replace("Accessibility and Screen Recording permissions", "Accessibility permission")
         .replace(/^## Screenshots\n[\s\S]*?(?=^## Simulated mouse)/m, "")
@@ -106,11 +110,10 @@ export function desktopController(ctx, vision = []) {
 
   // The root call holds exclusive use until the turn ends. The queue only
   // serializes calls within that same turn, never queues another user.
-  function prepare(exec, mode) {
+  function prepare(exec, mode, image) {
     const { agent } = exec,
       session = agent.session,
       round = rounds.get(session);
-    const image = acceptsImages(session);
     if (
       !enabled ||
       !round ||

@@ -13,7 +13,7 @@ const { installCua, CuaConfig } = await import(
 );
 export const inject = ["computerUse", "tools", "systemPrompt", "subprocess", "agents"];
 export const name = "test-computer";
-function createChannel() {
+function createChannel(screenRecording) {
   const stdin = new PassThrough(),
     stdout = new PassThrough(),
     closed = Promise.withResolvers();
@@ -38,7 +38,7 @@ function createChannel() {
         result = {
           platform: "darwin",
           accessibility: true,
-          screenRecording: false,
+          screenRecording,
           helper: { pid: 1 },
           parent: { pid: 2 },
         };
@@ -77,7 +77,18 @@ function createChannel() {
         result = { dispatched: true };
         break;
       case "getCapabilities":
-        result = { permissions: { accessibility: true, screenRecording: false }, sessionLocked: false };
+        result = { permissions: { accessibility: true, screenRecording }, sessionLocked: false };
+        break;
+      case "screenshot":
+        result = {
+          mimeType: "image/png",
+          data: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAADElEQVQImWP4z8AAAAMBAQCc479ZAAAAAElFTkSuQmCC",
+          pixelWidth: 1,
+          pixelHeight: 1,
+          windowId: params.windowId,
+          bounds: windows[0].bounds,
+          coordinateSpace: "window-points",
+        };
         break;
       default:
         result = {};
@@ -97,10 +108,10 @@ function createChannel() {
     },
   };
 }
-export function apply(ctx) {
+export function apply(ctx, config) {
   installCua(ctx, CuaConfig({ agentPreset: false, offerSkill: false }), {
     helperPath: process.execPath,
-    createChannel,
+    createChannel: () => createChannel(config?.screenRecording === true),
     acceptsPidSelector: true,
     permissionParameters: () => ({}),
     getGuidance: () => GUIDANCE,

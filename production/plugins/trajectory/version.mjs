@@ -73,14 +73,14 @@ export function productVersion(root, pin, persona) {
 
 export function modelVersions(catalog) {
   return catalog.map(
-    ({ id, model, maxTokens, contextWindow, deepseekThinking, includeUsage, imageInput }) => ({
+    ({ id, model, maxTokens, contextWindow, deepseekThinking, includeUsage, input }) => ({
       provider: "cua-" + Buffer.from(id).toString("hex"),
       modelId: /^[\w./:+-]{1,200}$/.test(model) && !model.includes("://") ? model : null,
       maxTokens,
       contextWindow,
       thinking: deepseekThinking ?? null,
       includeUsage: includeUsage === true,
-      imageInput: imageInput === true,
+      input,
       weights: null,
     }),
   );

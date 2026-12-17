@@ -20,12 +20,20 @@ test(
     mkdirSync(workspace);
     const requests = [],
       outputs = [];
-    let guidance;
+    let guidance,
+      receivedImage = false;
     const actions = [];
     const fake = createServer(async (req, res) => {
       let s = "";
       for await (const b of req) s += b;
       const body = JSON.parse(s);
+      receivedImage ||= body.messages.some(
+        (m) =>
+          Array.isArray(m.content) &&
+          m.content.some(
+            (part) => part.type === "image_url" && part.image_url?.url?.startsWith("data:image/"),
+          ),
+      );
       if (body.tools.some((t) => t.function.name === "cua"))
         guidance = body.messages.find((m) => m.role === "system")?.content;
       requests.push(body.tools.map((t) => t.function));
@@ -87,7 +95,7 @@ test(
     browser = await chromium.launch();
     let page, home, url;
     const button = (name) => page.getByRole("button", { name, exact: true });
-    async function launch(unavailable = false) {
+    async function launch({ unavailable = false, screenRecording = false } = {}) {
       const abort = new AbortController(),
         ready = Promise.withResolvers();
       const task = web(pin, abort.signal, {
@@ -108,6 +116,7 @@ test(
                   {
                     id: "test-computer",
                     name: join(import.meta.dirname, "computer-provider.mjs"),
+                    config: { screenRecording },
                     inject: ["cuaEnabled"],
                   },
                 ],
@@ -148,7 +157,7 @@ test(
       assert.equal(await sw.getAttribute("aria-checked"), "true");
       await page.close();
       await close();
-      await launch(true);
+      await launch({ unavailable: true });
       await prompt("unavailable");
       await page.getByText("FINISHED", { exact: true }).waitFor();
       assert.equal(requests.at(-1).length, 8);
@@ -278,6 +287,33 @@ test(
       await done(0);
       assert.ok(!requests.at(-1).some((f) => f.name === "cua"));
       assert.equal(requests.at(-1).length, 8);
+      assert.equal(receivedImage, false);
+
+      // Restart the same profile with native image input. Exercise DSH image
+      // admission, model transport and trace metadata with a synthetic window.
+      await page.close();
+      await close();
+      const models = JSON.parse(readFileSync(file, "utf8"));
+      models[0].input = ["text", "image"];
+      writeFileSync(file, JSON.stringify(models));
+      await launch({ screenRecording: true });
+      await (await card()).click();
+      await page.locator('[data-plugin-item="ui-cua"] [role="switch"][aria-checked="true"]').waitFor();
+      await page.goto(new URL(url).origin);
+      await page.getByText("新会话", { exact: true }).first().click();
+      actions.push(app("Browser"), { method: "screenshot", params: { appHandle: "Browser", windowId: "w" } });
+      await prompt("vision");
+      await button("允许").click();
+      await done(0);
+      const visual = await latest();
+      const captured = visual.steps.flatMap((s) => s.tools).find((t) => t.method === "screenshot");
+      assert.equal(captured?.outcome, "ok");
+      assert.deepEqual(visual.steps[0].attempts[0].config.input, ["text", "image"]);
+      assert.match(guidance, /getScreenshot\(/);
+      assert.doesNotMatch(guidance, /This route supports text only/);
+      assert.match(JSON.stringify(requests.at(-1).find((f) => f.name === "cua").parameters), /"screenshot"/);
+      assert.ok(receivedImage);
+      assert.doesNotMatch(JSON.stringify(visual), /iVBORw0KGgo|PRIVATE_/);
     } catch (e) {
       console.log(
         "test page",
