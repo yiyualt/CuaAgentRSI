@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CuaAgentRSI Playground</title>
+  <link rel="icon" href="/static/logo.svg">
+  <link rel="stylesheet" href="/static/style.css">
+  <script defer src="/static/app.js"></script>
+</head>
+<body>
+  <svg class="icons" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h16m-6-6 6 6-6 6"/></symbol>
+    <symbol id="copy" viewBox="0 0 24 24">
+      <rect x="8" y="8" width="12" height="13" rx="2"/><path d="M15 5V4a1 1 0 0 0-1-1H5a2 2 0 0 0-2 2v10a1 1 0 0 0 1 1h1"/>
+    </symbol>
+    <symbol id="terminal" viewBox="0 0 24 24"><path d="m4 5 7 7-7 7m9-1h7"/></symbol>
+    <symbol id="window" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="M2 9h20M6 6.5h.3m2.7 0h.3"/></symbol>
+    <symbol id="play" viewBox="0 0 24 24"><path d="M6 4v16l14-8Z" fill="currentColor"/></symbol>
+    <symbol id="layers" viewBox="0 0 24 24"><path d="M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></symbol>
+    <symbol id="chevron" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+  </svg>
+  <header>
+    <div class="wrap bar">
+      <a href="/" class="brand"><img src="/static/logo.svg" width="34" height="34" alt="">CuaAgentRSI</a>
+      <nav aria-label="主导航"><a href="/">Overview</a><a href="/quickstart">Quickstart</a></nav>
+      <span class="status">本地模式</span>
+    </div>
+  </header>
+  <noscript>请启用 JavaScript 查看预录示例，或直接运行 examples/quickstart.py。</noscript>
+  <main class="wrap" id="overview" hidden>
+    <section class="hero">
+      <div>
+        <div class="kicker"><i></i> SDK PLAYGROUND</div>
+        <h1>用 Python 读取<br>电脑操作轨迹</h1>
+        <p>用一条预录的计算器任务，了解 CuaAgentRSI 如何把每个动作、界面截图和最终结果关联起来。</p>
+        <a class="primary" href="/quickstart">体验示例 <svg><use href="#arrow"/></svg></a>
+      </div>
+      <img src="/static/trajectory.svg" alt="" class="art">
+    </section>
+    <section class="install">
+      <h2>选择使用方式</h2>
+      <p>在仓库根目录激活 Python 虚拟环境后，任选一种方式安装。</p>
+      <div class="cards">
+        <article>
+          <h3><span class="tile"><svg><use href="#terminal"/></svg></span>Python SDK</h3>
+          <p>直接在脚本或 Notebook 中读取轨迹。</p>
+          <div class="commands">
+            <pre id="install-sdk">python -m pip install -e .
+python examples/quickstart.py</pre>
+            <button data-copy="install-sdk" aria-label="复制 SDK 命令"><svg><use href="#copy"/></svg></button>
+          </div>
+        </article>
+        <article>
+          <h3><span class="tile"><svg><use href="#window"/></svg></span>Web Playground</h3>
+          <p>浏览每步截图，复制可运行的代码。</p>
+          <div class="commands">
+            <pre id="install-web">python -m pip install -e '.[playground]'
+cua-rsi playground</pre>
+            <button data-copy="install-web" aria-label="复制 Playground 命令"><svg><use href="#copy"/></svg></button>
+          </div>
+        </article>
+      </div>
+    </section>
+  </main>
+  <main id="quickstart" class="wrap" hidden>
+    <div class="intro">
+      <div>
+        <div class="kicker"><i></i> QUICKSTART</div>
+        <h1>计算器操作轨迹</h1>
+        <p>示例读取预录的操作和截图，不会控制你的电脑。</p>
+      </div>
+      <button class="primary" id="run"><svg><use href="#play"/></svg><span>运行示例</span></button>
+    </div>
+    <div class="workspace">
+      <article class="viewer" aria-label="轨迹查看器">
+        <div class="panel-title">
+          <h3><svg><use href="#layers"/></svg><span id="task">操作轨迹</span></h3>
+          <span class="tag">预录示例</span>
+        </div>
+        <div class="empty" id="empty">
+          <img src="/static/trajectory.svg" alt="">
+          <h3>查看操作过程</h3>
+          <p>点击「运行示例」，逐步查看按键和对应截图。</p>
+        </div>
+        <div id="error" role="alert" hidden>
+          <p></p><button id="retry">重试</button>
+        </div>
+        <div id="trace" hidden>
+          <div class="replay">
+            <div class="rail"><div id="count"></div><div id="steps"></div></div>
+            <div class="frame" id="frame"></div>
+          </div>
+          <div class="controls">
+            <button id="previous" aria-label="上一步"><svg><use href="#chevron"/></svg></button>
+            <span id="position" aria-live="polite"></span>
+            <button id="next" aria-label="下一步"><svg><use href="#chevron"/></svg></button>
+            <div class="result">最终结果 <strong id="result"></strong></div>
+          </div>
+        </div>
+      </article>
+      <aside>
+        <article class="snippet">
+          <div class="panel-title">
+            <h3><svg><use href="#terminal"/></svg>Python 示例</h3>
+            <button data-copy="python"><svg><use href="#copy"/></svg>复制代码</button>
+          </div>
+          <pre id="python" tabindex="0"><b>from</b> cua_rsi <b>import</b> load_example
+
+trace = <em>load_example</em>(<span>"calculator"</span>)
+<em>print</em>(trace.task)
+<em>print</em>(<em>len</em>(trace.steps), [
+    step.action <b>for</b> step <b>in</b> trace.steps
+])
+<em>print</em>(trace.result)</pre>
+        </article>
+        <section class="hint">
+          <h3>在自己的项目中使用</h3>
+          <p>安装 SDK 后即可独立运行这段代码。<code>trace.steps</code> 按执行顺序保存动作，<code>step.screenshot</code> 是操作后的 PNG 图片字节。</p>
+          <a href="/#install-sdk">查看安装命令 <svg><use href="#arrow"/></svg></a>
+        </section>
+      </aside>
+    </div>
+  </main>
+  <div role="status" id="notice"></div>
+</body>
+</html>

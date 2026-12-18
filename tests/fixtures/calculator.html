@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<title>计算器</title>
+<style>
+* { box-sizing: border-box }
+body { margin: 0; background: #f3f6f6; font: 16px -apple-system, sans-serif }
+main { margin: 20px auto; width: 270px; padding: 15px; border-radius: 20px; background: #21272e;
+       box-shadow: 0 8px 15px #18242f22, inset 0 1px 2px #ffffff2b; color: white }
+header { font-size: 12px; letter-spacing: 1px; color: #bbc4cc; display:flex; align-items:center }
+header::before { content:''; width:8px; height:8px; margin-right:32px; background:#ff7970;
+                 border-radius:50%; box-shadow:12px 0 #faca5a,24px 0 #69ce96 }
+p { text-align:right; margin:12px 5px 0; height:18px; color:#b0bac3 }
+output { display: block; font-size: 38px; text-align:right; margin:0 4px 10px; font-weight:400 }
+section { display:grid; grid-template-columns: repeat(4,1fr); gap:7px }
+button { border:0; background:#363d46; color:white; height:41px; border-radius:12px; font:20px system-ui }
+button:nth-child(-n+3) { background:#48525e; font-size:17px }
+button:nth-child(4n), button:last-child { background:#315453; color:#91fce0 }
+button:nth-last-child(3) { grid-column:span 2 }
+button:focus { outline:0; background:#80f1d3; color:#102f27; box-shadow:0 0 0 2px #4c8277 }
+</style>
+<main>
+  <header>计算器</header>
+  <p></p><output>0</output>
+  <section></section>
+</main>
+<script>
+const keyboard = document.querySelector("section")
+const historyLine = document.querySelector("p")
+const display = document.querySelector("output")
+let left, operator, reset = false
+const ops = {"×": (a,b) => a*b, "÷": (a,b) => a/b, "+": (a,b) => a+b, "−": (a,b) => a-b}
+for (const key of ["AC","±","%","÷","7","8","9","×","4","5","6","−","1","2","3","+","0",".","="]) {
+  const button = document.createElement("button")
+  button.textContent = key
+  keyboard.append(button)
+  button.onclick = () => {
+    const n = Number(display.value)
+    if (key === "AC") {
+      operator = undefined
+      historyLine.textContent = ""
+      display.value = "0"
+    } else if (key in ops) {
+      left = n
+      operator = key
+      historyLine.textContent = left + " " + operator
+      reset = true
+    } else if (key === "=" && operator) {
+      historyLine.textContent += " " + n + " ="
+      display.value = ops[operator](left, n)
+      operator = undefined
+      reset = true
+    } else if (key === "±") display.value = -n
+    else if (key === "%") display.value = n/100
+    else if (key !== "=") {
+      if (reset || display.value === "0") display.value = ""
+      if (!operator) historyLine.textContent = ""
+      display.value += key
+      reset = false
+    }
+  }
+}
+</script>
+</html>

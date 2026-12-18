@@ -1,0 +1,30 @@
+{
+  "task": "计算 37 × 14",
+  "steps": [
+    {
+      "action": "3",
+      "image": "step-1.png"
+    },
+    {
+      "action": "7",
+      "image": "step-2.png"
+    },
+    {
+      "action": "×",
+      "image": "step-3.png"
+    },
+    {
+      "action": "1",
+      "image": "step-4.png"
+    },
+    {
+      "action": "4",
+      "image": "step-5.png"
+    },
+    {
+      "action": "=",
+      "image": "step-6.png"
+    }
+  ],
+  "result": "518"
+}

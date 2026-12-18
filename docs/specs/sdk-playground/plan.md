@@ -1,6 +1,6 @@
 # FE-001　SDK 基础框架与 Playground 技术方案
 
-**V0 · P0 · 设计待审阅**
+**V0 · P0 · 已实施 · 待用户验收**
 
 [需求与验收条件](spec.md) · [实施任务](tasks.md)
 
@@ -14,7 +14,7 @@ Python 脚本 ──────────────────────
 
 由 SDK 负责读取、校验和解析示例。FastAPI 负责把结果转换为网页需要的响应。浏览器只负责发起请求、选择步骤和展示内容。基础 SDK 不导入 Web 包，运行示例时也不访问外部服务。
 
-## 计划中的代码布局
+## 代码布局
 
 ```text
 CuaAgentRSI/
@@ -42,7 +42,7 @@ CuaAgentRSI/
 
 ## 最小 SDK 接口
 
-以下为拟议的公开用法，字段仅覆盖本期示例。
+以下为公开用法，字段仅覆盖本期示例。
 
 ```python
 from cua_rsi import load_example
@@ -59,7 +59,7 @@ print(trace.result)
 
 | 入口 | 行为 |
 | --- | --- |
-| `cua-rsi playground` | 按需导入 FastAPI 和 Uvicorn。缺少依赖时提示安装命令。只监听 `127.0.0.1`，由系统分配可用端口，打印实际地址，服务就绪后再打开浏览器。 |
+| `cua-rsi playground` | 按需导入 FastAPI 和 Uvicorn。缺少依赖时提示安装命令。只监听 `127.0.0.1`，由系统分配可用端口，打印实际地址，服务就绪后再打开浏览器。使用 `--no-browser` 可跳过自动打开。 |
 | `/` | Overview 简述 SDK 的用途，展示 Python 和 Playground 两种用法，提供 Quickstart 入口。 |
 | `/quickstart` | 显示预录说明、运行按钮和可复制的 Python 代码。运行后展示任务、步骤列表、选中步骤的截图和最终结果。 |
 | `GET /api/examples/calculator` | 每次请求调用公开 SDK。响应包含任务、来源标识、按顺序排列的动作与截图 URL、最终结果。 |
